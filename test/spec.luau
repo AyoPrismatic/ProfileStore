@@ -1094,7 +1094,7 @@ for _, how in { "removed", "corrupted", "messages-only" } do
 	end)
 end
 
-known("bug/buffers-are-copied", "upstream bug: buffers are shared with the template and LastSavedData", function()
+test("bug/buffers-are-copied", function()
 	local template = { b = buffer.create(1), nested = {} }
 	local store = Cloud.server(world(), "a").module.New("s", template)
 	local p, q = store.Mock:StartSessionAsync("k"), store.Mock:StartSessionAsync("k2")

@@ -398,11 +398,19 @@ local function SessionToken(store_name, profile_key, is_mock)
 
 end
 
+local function CopyBuffer(source)
+	local copy = buffer.create(buffer.len(source))
+	buffer.copy(copy, 0, source)
+	return copy
+end
+
 local function DeepCopyTable(t)
 	local copy = {}
 	for key, value in pairs(t) do
 		if type(value) == "table" then
 			copy[key] = DeepCopyTable(value)
+		elseif type(value) == "buffer" then
+			copy[key] = CopyBuffer(value)
 		else
 			copy[key] = value
 		end
@@ -416,6 +424,8 @@ local function ReconcileTable(target, template)
 			if target[k] == nil then
 				if type(v) == "table" then
 					target[k] = DeepCopyTable(v)
+				elseif type(v) == "buffer" then
+					target[k] = CopyBuffer(v)
 				else
 					target[k] = v
 				end

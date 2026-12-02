@@ -1,7 +1,7 @@
 {
-	"passed": 154,
+	"passed": 155,
 	"failed": 0,
-	"known_failures": 11,
+	"known_failures": 10,
 	"tests": [
 		{"id": "upstream/Access/suite-runs", "status": "pass"},
 		{"id": "upstream/Access/Versioning test", "status": "pass"},
@@ -87,7 +87,7 @@
 		{"id": "bug/restore-version-of-removed-key", "status": "pass"},
 		{"id": "bug/restore-version-of-corrupted-key", "status": "pass"},
 		{"id": "bug/restore-version-of-messages-only-key", "status": "pass"},
-		{"id": "bug/buffers-are-copied", "status": "known_failure", "note": "upstream bug: buffers are shared with the template and LastSavedData"},
+		{"id": "bug/buffers-are-copied", "status": "pass"},
 		{"id": "bug/end-session-inside-listeners", "status": "known_failure", "note": "upstream bug: releasing recurses and fires the signals again"},
 		{"id": "bug/cancelled-queued-thread-does-not-stall-the-key", "status": "known_failure", "note": "upstream bug: the queue stops at a dead thread"},
 		{"id": "bug/end-session-request-after-a-message", "status": "known_failure", "note": "upstream bug: the 6 s message limit drops the EndSession request"},
