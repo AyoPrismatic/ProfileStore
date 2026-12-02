@@ -1244,7 +1244,7 @@ test("bug/auto-save-while-listeners-end-profiles", function()
 	task.wait(2)
 end)
 
-known("bug/shutdown-with-non-table-data", "upstream bug: one broken profile holds shutdown for 30 s", function()
+test("bug/shutdown-with-non-table-data", function()
 	local cloud = world()
 	local a = Cloud.server(cloud, "a")
 	local store = a.module.New("s", { n = 0 })

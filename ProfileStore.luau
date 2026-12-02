@@ -895,7 +895,7 @@ local function SaveProfileAsync(profile, is_ending_session, is_overwriting, last
 
 			if force_load_pending == true and session_owns_profile == true then
 				if is_active == true then
-					SaveProfileAsync(profile, true, false, "External")
+					task.spawn(SaveProfileAsync, profile, true, false, "External") -- (An error must not skip the job count below)
 				end
 				break
 			end
@@ -2326,8 +2326,11 @@ task.spawn(function()
 			if profile:IsActive() == true then
 				on_close_save_job_count = on_close_save_job_count + 1
 				task.spawn(function() -- Save profile on new thread
-					SaveProfileAsync(profile, true, nil, "Shutdown")
+					local success, error_message = pcall(SaveProfileAsync, profile, true, nil, "Shutdown")
 					on_close_save_job_count = on_close_save_job_count - 1
+					if success == false then
+						error(error_message, 0)
+					end
 				end)
 			end
 		end

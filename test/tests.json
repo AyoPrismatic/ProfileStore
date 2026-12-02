@@ -1,7 +1,7 @@
 {
-	"passed": 164,
+	"passed": 165,
 	"failed": 0,
-	"known_failures": 1,
+	"known_failures": 0,
 	"tests": [
 		{"id": "upstream/Access/suite-runs", "status": "pass"},
 		{"id": "upstream/Access/Versioning test", "status": "pass"},
@@ -96,7 +96,7 @@
 		{"id": "bug/shutdown-during-load-backoff", "status": "pass"},
 		{"id": "bug/subscription-is-retried", "status": "pass"},
 		{"id": "bug/auto-save-while-listeners-end-profiles", "status": "pass"},
-		{"id": "bug/shutdown-with-non-table-data", "status": "known_failure", "note": "upstream bug: one broken profile holds shutdown for 30 s"},
+		{"id": "bug/shutdown-with-non-table-data", "status": "pass"},
 		{"id": "bug/auto-save-gap-stays-under-assume-dead", "status": "pass"},
 		{"id": "fuzz/hopping-1", "status": "pass"},
 		{"id": "fuzz/hopping-2", "status": "pass"},
