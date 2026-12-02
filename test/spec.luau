@@ -1149,7 +1149,7 @@ test("bug/cancelled-queued-thread-does-not-stall-the-key", function()
 	eq(idle(a), true)
 end)
 
-known("bug/end-session-request-after-a-message", "upstream bug: the 6 s message limit drops the EndSession request", function()
+test("bug/end-session-request-after-a-message", function()
 	local cloud = world()
 	local a, b = Cloud.server(cloud, "a"), Cloud.server(cloud, "b")
 	a.module.New("s", { n = 0 }):StartSessionAsync("k").Data.n = 42
