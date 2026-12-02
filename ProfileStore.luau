@@ -489,7 +489,7 @@ local function MockUpdateAsync(mock_data_store, profile_store_name, key, transfo
 		mock_data_store[profile_store_name] = profile_store
 	end
 
-	local epoch_time = math.floor(os.time() * 1000)
+	local epoch_time = os.time() * 1000
 	local mock_entry = profile_store[key]
 	local mock_entry_was_nil = false
 
@@ -542,8 +542,6 @@ local function UpdateAsync(profile_store, profile_key, transform_params, is_user
 		next_in_queue = WaitInUpdateQueue(SessionToken(profile_store.Name, profile_key, is_user_mock))
 	end
 
-	local success = true
-
 	local success, error_message = pcall(function()
 		local transform_function = function(latest_data)
 
@@ -578,7 +576,7 @@ local function UpdateAsync(profile_store, profile_key, transform_params, is_user
 					-- Regular structure not detected, but GlobalUpdate data exists:
 
 					latest_data.WasOverwritten = false -- Must be set to false if set previously
-					global_updates = latest_data.GlobalUpdates or global_updates
+					global_updates = latest_data.GlobalUpdates
 					missing_profile = true
 
 				else
@@ -2006,7 +2004,7 @@ function ProfileVersionQuery.New(profile_store, profile_key, sort_direction, min
 
 end
 
-function MoveVersionQueryQueue(self) -- Hidden ProfileVersionQuery method
+local function MoveVersionQueryQueue(self) -- Hidden ProfileVersionQuery method
 	while #self.query_queue > 0 do
 
 		local queue_entry = table.remove(self.query_queue, 1)
