@@ -1328,9 +1328,9 @@ function ProfileStore.New(store_name, template)
 
 			Name = store_name,
 
-			StartSessionAsync = function(_, profile_key)
+			StartSessionAsync = function(_, profile_key, params)
 				MockFlag = true
-				return self:StartSessionAsync(profile_key)
+				return self:StartSessionAsync(profile_key, params)
 			end,
 			MessageAsync = function(_, profile_key, message)
 				MockFlag = true

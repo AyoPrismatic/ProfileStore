@@ -1,7 +1,7 @@
 {
-	"passed": 158,
+	"passed": 159,
 	"failed": 0,
-	"known_failures": 7,
+	"known_failures": 6,
 	"tests": [
 		{"id": "upstream/Access/suite-runs", "status": "pass"},
 		{"id": "upstream/Access/Versioning test", "status": "pass"},
@@ -91,7 +91,7 @@
 		{"id": "bug/end-session-inside-listeners", "status": "pass"},
 		{"id": "bug/cancelled-queued-thread-does-not-stall-the-key", "status": "pass"},
 		{"id": "bug/end-session-request-after-a-message", "status": "pass"},
-		{"id": "bug/mock-start-keeps-params", "status": "known_failure", "note": "upstream bug: Mock:StartSessionAsync drops params"},
+		{"id": "bug/mock-start-keeps-params", "status": "pass"},
 		{"id": "bug/shutdown-during-save-backoff", "status": "known_failure", "note": "upstream bug: shutdown waits out a backoff of up to 20 s"},
 		{"id": "bug/shutdown-during-load-backoff", "status": "known_failure", "note": "upstream bug: shutdown waits out a load backoff of up to 20 s"},
 		{"id": "bug/subscription-is-retried", "status": "known_failure", "note": "upstream bug: one failed SubscribeAsync is final"},

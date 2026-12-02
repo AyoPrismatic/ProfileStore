@@ -1162,7 +1162,7 @@ test("bug/end-session-request-after-a-message", function()
 	eq(S.now - start < 6, true, "take-over time")
 end)
 
-known("bug/mock-start-keeps-params", "upstream bug: Mock:StartSessionAsync drops params", function()
+test("bug/mock-start-keeps-params", function()
 	eq(
 		Cloud.server(world(), "a").module.New("s").Mock:StartSessionAsync("k", {
 			Cancel = function()
