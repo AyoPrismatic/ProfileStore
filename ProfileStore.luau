@@ -1448,6 +1448,7 @@ function ProfileStore:StartSessionAsync(profile_key, params)
 		LoadIndex += 1
 		local load_id = LoadIndex
 		local profile_load_job = LoadJobs[session_token]
+		local is_stolen_job = profile_load_job ~= nil
 
 		local loaded_data, key_info
 		local unique_session_id = HttpService:GenerateGUID(false)
@@ -1621,7 +1622,7 @@ function ProfileStore:StartSessionAsync(profile_key, params)
 
 				end
 
-			else
+			elseif is_stolen_job == false then -- (The call that started a stolen job could have been cancelled - load again)
 				ActiveProfileLoadJobs = ActiveProfileLoadJobs - 1
 				return nil -- In this scenario it is likely that this server started shutting down
 			end

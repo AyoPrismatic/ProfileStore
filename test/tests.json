@@ -1,7 +1,7 @@
 {
-	"passed": 148,
+	"passed": 149,
 	"failed": 0,
-	"known_failures": 17,
+	"known_failures": 16,
 	"tests": [
 		{"id": "upstream/Access/suite-runs", "status": "pass"},
 		{"id": "upstream/Access/Versioning test", "status": "pass"},
@@ -81,7 +81,7 @@
 		{"id": "bug/two-store-handles-one-session", "status": "pass"},
 		{"id": "bug/messaging-topic-after-stolen-job", "status": "pass"},
 		{"id": "bug/messaging-topic-after-lost-response", "status": "pass"},
-		{"id": "bug/start-after-cancelled-start", "status": "known_failure", "note": "upstream bug: the second call gets nil from the first call's cancelled load"},
+		{"id": "bug/start-after-cancelled-start", "status": "pass"},
 		{"id": "bug/key-removed-while-active", "status": "known_failure", "note": "upstream bug: every save errors and the last save never ends"},
 		{"id": "bug/recreated-key-is-not-overwritten", "status": "known_failure", "note": "upstream bug: an old save owns a recreated key with the same load count"},
 		{"id": "bug/restore-version-of-removed-key", "status": "known_failure", "note": "upstream bug: SetAsync returns normally and saves nothing"},

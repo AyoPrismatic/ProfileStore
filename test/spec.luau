@@ -1011,7 +1011,7 @@ for _, how in { "stolen-job", "lost-response" } do
 	end)
 end
 
-known("bug/start-after-cancelled-start", "upstream bug: the second call gets nil from the first call's cancelled load", function()
+test("bug/start-after-cancelled-start", function()
 	local store = Cloud.server(world(), "a").module.New("s", { n = 0 })
 	local gone = false
 	task.spawn(function()
