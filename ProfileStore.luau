@@ -204,8 +204,7 @@ local Signal do
 		FreeRunnerThread = acquired_runner_thread
 	end
 
-	local function RunEventHandlerInFreeThread(...)
-		AcquireRunnerThreadAndCallEventHandler(...)
+	local function RunEventHandlerInFreeThread() -- (No arguments - they would stay in memory as long as the thread)
 		while true do
 			AcquireRunnerThreadAndCallEventHandler(coroutine.yield())
 		end
@@ -282,8 +281,9 @@ local Signal do
 		local item = self.head
 		while item ~= nil do
 			if item.is_connected == true then
-				if not FreeRunnerThread then
+				if not FreeRunnerThread or coroutine.status(FreeRunnerThread) ~= "suspended" then
 					FreeRunnerThread = coroutine.create(RunEventHandlerInFreeThread)
+					coroutine.resume(FreeRunnerThread)
 				end
 				task.spawn(FreeRunnerThread, item.listener, ...)
 			end

@@ -1,7 +1,7 @@
 {
-	"passed": 166,
+	"passed": 167,
 	"failed": 0,
-	"known_failures": 0,
+	"known_failures": 1,
 	"tests": [
 		{"id": "upstream/Access/suite-runs", "status": "pass"},
 		{"id": "upstream/Access/Versioning test", "status": "pass"},
@@ -99,6 +99,8 @@
 		{"id": "bug/shutdown-with-non-table-data", "status": "pass"},
 		{"id": "bug/auto-save-gap-stays-under-assume-dead", "status": "pass"},
 		{"id": "copy/metatables-and-frozen-tables", "status": "pass"},
+		{"id": "bug/cancelled-runner-keeps-signals-working", "status": "pass"},
+		{"id": "versions/reads-do-not-queue", "status": "known_failure", "note": "upstream: every version read of a key waits for the one before"},
 		{"id": "fuzz/hopping-1", "status": "pass"},
 		{"id": "fuzz/hopping-2", "status": "pass"},
 		{"id": "fuzz/hopping-3", "status": "pass"},

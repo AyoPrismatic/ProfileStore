@@ -1294,6 +1294,42 @@ test("copy/metatables-and-frozen-tables", function()
 	eq(#template.frozen.list, 2)
 end)
 
+test("bug/cancelled-runner-keeps-signals-working", function()
+	local M = Cloud.server(world(), "a").module
+	local store = M.New("s")
+	local p, thread, n = store:StartSessionAsync("k"), nil, 0
+	p.OnSave:Connect(function()
+		thread = coroutine.running()
+	end)
+	p:Save()
+	task.cancel(thread)
+	p.OnAfterSave:Connect(function()
+		n += 1
+	end)
+	p:Save()
+	task.wait(1)
+	eq(n, 2)
+end)
+
+known("versions/reads-do-not-queue", "upstream: every version read of a key waits for the one before", function()
+	local cloud = world({ latency = 1 })
+	local store = Cloud.server(cloud, "a").module.New("s", { n = 0 })
+	local p = store:StartSessionAsync("k")
+	p:Save()
+	task.wait(2)
+	local start, done = S.now, 0
+	for i = 1, 10 do
+		task.spawn(function()
+			eq(store:GetAsync("k", tostring(i % 2 + 1)).Data.n, 0)
+			done += 1
+		end)
+	end
+	waitUntil(function()
+		return done == 10
+	end)
+	eq(S.now - start < 1.5, true)
+end)
+
 -- Random play between servers --------------------------------------------------
 
 -- Players hop between three servers. Every session adds 1 to a counter it reads from the
