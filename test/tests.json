@@ -1,7 +1,7 @@
 {
-	"passed": 162,
+	"passed": 164,
 	"failed": 0,
-	"known_failures": 3,
+	"known_failures": 1,
 	"tests": [
 		{"id": "upstream/Access/suite-runs", "status": "pass"},
 		{"id": "upstream/Access/Versioning test", "status": "pass"},
@@ -95,9 +95,9 @@
 		{"id": "bug/shutdown-during-save-backoff", "status": "pass"},
 		{"id": "bug/shutdown-during-load-backoff", "status": "pass"},
 		{"id": "bug/subscription-is-retried", "status": "pass"},
-		{"id": "bug/auto-save-while-listeners-end-profiles", "status": "known_failure", "note": "upstream bug: the loop indexes a removed profile"},
+		{"id": "bug/auto-save-while-listeners-end-profiles", "status": "pass"},
 		{"id": "bug/shutdown-with-non-table-data", "status": "known_failure", "note": "upstream bug: one broken profile holds shutdown for 30 s"},
-		{"id": "bug/auto-save-gap-stays-under-assume-dead", "status": "known_failure", "note": "upstream bug: players leaving push the remaining saves back up to 785 s"},
+		{"id": "bug/auto-save-gap-stays-under-assume-dead", "status": "pass"},
 		{"id": "fuzz/hopping-1", "status": "pass"},
 		{"id": "fuzz/hopping-2", "status": "pass"},
 		{"id": "fuzz/hopping-3", "status": "pass"},

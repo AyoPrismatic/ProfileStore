@@ -1224,7 +1224,7 @@ test("bug/subscription-is-retried", function()
 	eq(S.now - start < 10, true, "take-over time")
 end)
 
-known("bug/auto-save-while-listeners-end-profiles", "upstream bug: the loop indexes a removed profile", function()
+test("bug/auto-save-while-listeners-end-profiles", function()
 	local a = Cloud.server(world(), "a")
 	local store = a.module.New("s", { n = 0 })
 	local ps = {}
@@ -1257,7 +1257,7 @@ known("bug/shutdown-with-non-table-data", "upstream bug: one broken profile hold
 	eq(#H.takeErrors(), 1) -- still reported
 end)
 
-known("bug/auto-save-gap-stays-under-assume-dead", "upstream bug: players leaving push the remaining saves back up to 785 s", function()
+test("bug/auto-save-gap-stays-under-assume-dead", function()
 	local a = Cloud.server(world(), "a")
 	local store = a.module.New("s", { n = 0 })
 	local ps, last, gap = {}, {}, 0

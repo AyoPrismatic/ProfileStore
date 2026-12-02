@@ -740,6 +740,8 @@ local function SaveProfileAsync(profile, is_ending_session, is_overwriting, last
 		error(`[{script.Name}]: Developer code likely set "Profile.Data" to a non-table value! (STORE:{profile.ProfileStore.Name}; KEY:{profile.Key})`)
 	end
 
+	profile.last_save = os.clock()
+
 	if is_ending_session == true then
 		if profile.is_ending == true then
 			return -- Called again from an OnSave / OnLastSave listener
@@ -1131,6 +1133,7 @@ function Profile.New(raw_data, key_info, profile_store, key, is_mock, session_to
 		Key = key,
 
 		load_timestamp = os.clock(),
+		last_save = os.clock(),
 		is_mock = is_mock,
 		session_token = session_token or "",
 		session_id = session and session[3],
@@ -2212,13 +2215,17 @@ RunService.Heartbeat:Connect(function()
 
 	-- Auto saving:
 
-	local auto_save_list_length = #AutoSaveList
-	if auto_save_list_length > 0 then
-		local auto_save_index_speed = AUTO_SAVE_PERIOD / auto_save_list_length
+	if #AutoSaveList > 0 then
 		local os_clock = os.clock()
-		while os_clock - LastAutoSave > auto_save_index_speed do
-			LastAutoSave = LastAutoSave + auto_save_index_speed
+		while #AutoSaveList > 0 do -- OnSave listeners can end sessions, so the list is checked again for every save
+			local auto_save_list_length = #AutoSaveList
+			local auto_save_index_speed = AUTO_SAVE_PERIOD / auto_save_list_length
 			local profile = AutoSaveList[AutoSaveIndex]
+			if os_clock - LastAutoSave > auto_save_index_speed then
+				LastAutoSave = LastAutoSave + auto_save_index_speed
+			elseif os_clock - profile.last_save < AUTO_SAVE_PERIOD * 1.05 then
+				break -- Not overdue; A profile becomes overdue when others leave and the turns get further apart
+			end
 			if os_clock - profile.load_timestamp < AUTO_SAVE_PERIOD / 2 then
 				-- This profile is freshly loaded - auto saving immediately is not necessary:
 				profile = nil
