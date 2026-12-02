@@ -1053,7 +1053,7 @@ test("bug/key-removed-while-active", function()
 	eq(cloud.raw("s", "k2"), nil)
 end)
 
-known("bug/recreated-key-is-not-overwritten", "upstream bug: an old save owns a recreated key with the same load count", function()
+test("bug/recreated-key-is-not-overwritten", function()
 	local cloud = world()
 	local a = Cloud.server(cloud, "a")
 	local store = a.module.New("s", { n = 0 })

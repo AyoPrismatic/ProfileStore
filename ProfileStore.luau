@@ -771,6 +771,7 @@ local function SaveProfileAsync(profile, is_ending_session, is_overwriting, last
 
 						if type(active_session) == "table" then
 							session_owns_profile = IsThisSession(active_session) and session_load_count == profile.load_index
+								and active_session[3] == profile.session_id
 						end
 
 					else
@@ -842,6 +843,7 @@ local function SaveProfileAsync(profile, is_ending_session, is_overwriting, last
 
 			if type(active_session) == "table" then
 				session_owns_profile = IsThisSession(active_session) and session_load_count == profile.load_index
+					and active_session[3] == profile.session_id
 			end
 			
 			local force_load_session = loaded_data.MetaData.ForceLoadSession
@@ -1097,6 +1099,7 @@ function Profile.New(raw_data, key_info, profile_store, key, is_mock, session_to
 		load_timestamp = os.clock(),
 		is_mock = is_mock,
 		session_token = session_token or "",
+		session_id = session and session[3],
 		load_index = raw_data.MetaData and raw_data.MetaData.SessionLoadCount or 0,
 		locked_global_updates = {},
 		received_global_updates = received_global_updates,
