@@ -1,5 +1,5 @@
 {
-	"passed": 128,
+	"passed": 148,
 	"failed": 0,
 	"known_failures": 17,
 	"tests": [
@@ -147,6 +147,26 @@
 		{"id": "fuzz/hopping-with-failures-37", "status": "pass"},
 		{"id": "fuzz/hopping-with-failures-38", "status": "pass"},
 		{"id": "fuzz/hopping-with-failures-39", "status": "pass"},
-		{"id": "fuzz/hopping-with-failures-40", "status": "pass"}
+		{"id": "fuzz/hopping-with-failures-40", "status": "pass"},
+		{"id": "fuzz/hopping-with-lost-responses-1", "status": "pass"},
+		{"id": "fuzz/hopping-with-lost-responses-2", "status": "pass"},
+		{"id": "fuzz/hopping-with-lost-responses-3", "status": "pass"},
+		{"id": "fuzz/hopping-with-lost-responses-4", "status": "pass"},
+		{"id": "fuzz/hopping-with-lost-responses-5", "status": "pass"},
+		{"id": "fuzz/hopping-with-lost-responses-6", "status": "pass"},
+		{"id": "fuzz/hopping-with-lost-responses-7", "status": "pass"},
+		{"id": "fuzz/hopping-with-lost-responses-8", "status": "pass"},
+		{"id": "fuzz/hopping-with-lost-responses-9", "status": "pass"},
+		{"id": "fuzz/hopping-with-lost-responses-10", "status": "pass"},
+		{"id": "fuzz/hopping-with-lost-responses-11", "status": "pass"},
+		{"id": "fuzz/hopping-with-lost-responses-12", "status": "pass"},
+		{"id": "fuzz/hopping-with-lost-responses-13", "status": "pass"},
+		{"id": "fuzz/hopping-with-lost-responses-14", "status": "pass"},
+		{"id": "fuzz/hopping-with-lost-responses-15", "status": "pass"},
+		{"id": "fuzz/hopping-with-lost-responses-16", "status": "pass"},
+		{"id": "fuzz/hopping-with-lost-responses-17", "status": "pass"},
+		{"id": "fuzz/hopping-with-lost-responses-18", "status": "pass"},
+		{"id": "fuzz/hopping-with-lost-responses-19", "status": "pass"},
+		{"id": "fuzz/hopping-with-lost-responses-20", "status": "pass"}
 	]
 }

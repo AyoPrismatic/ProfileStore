@@ -1352,4 +1352,11 @@ for seed = 1, 40 do
 	end)
 end
 
+-- The write goes through but the response is lost: the retry must not change the outcome.
+for seed = 1, 20 do
+	test(`fuzz/hopping-with-lost-responses-{seed}`, function()
+		hop(seed, nil, 8)
+	end)
+end
+
 H.finish("test/tests.json")
