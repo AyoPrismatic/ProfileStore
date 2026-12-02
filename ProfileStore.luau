@@ -737,6 +737,7 @@ local function SaveProfileAsync(profile, is_ending_session, is_overwriting, last
 
 	local repeat_save_flag = true -- Released Profile save calls have to repeat until they succeed
 	local exp_backoff = 1
+	local is_profile_missing = false
 
 	while repeat_save_flag == true do
 
@@ -752,6 +753,13 @@ local function SaveProfileAsync(profile, is_ending_session, is_overwriting, last
 				MissingProfileHandle = nil,
 				EditProfile = function(latest_data)
 					
+					-- Don't recreate a profile that was removed during the session:
+
+					if is_overwriting ~= true and latest_data.MetaData == nil then
+						is_profile_missing = true
+						error("Profile was removed from the DataStore during its session", 0)
+					end
+
 					-- Check if this session still owns the profile:
 
 					local session_owns_profile = false
@@ -929,8 +937,21 @@ local function SaveProfileAsync(profile, is_ending_session, is_overwriting, last
 
 			profile.OnAfterSave:Fire(profile.LastSavedData)
 
+		elseif is_profile_missing == true then
+
+			if profile.roblox_message_subscription ~= nil then
+				profile.roblox_message_subscription:Disconnect()
+			end
+
+			if profile:IsActive() == true then
+				RemoveProfileFromAutoSave(profile)
+				profile.OnSessionEnd:Fire()
+			end
+
+			break
+
 		elseif repeat_save_flag == true then
-			
+
 			-- DataStore call likely resulted in an error; Repeat the DataStore call shortly
 			task.wait(exp_backoff)
 			exp_backoff = math.min(if last_save_reason == "Shutdown" then 8 else 20, exp_backoff * 2)

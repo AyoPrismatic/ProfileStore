@@ -1,7 +1,7 @@
 {
-	"passed": 149,
+	"passed": 150,
 	"failed": 0,
-	"known_failures": 16,
+	"known_failures": 15,
 	"tests": [
 		{"id": "upstream/Access/suite-runs", "status": "pass"},
 		{"id": "upstream/Access/Versioning test", "status": "pass"},
@@ -82,7 +82,7 @@
 		{"id": "bug/messaging-topic-after-stolen-job", "status": "pass"},
 		{"id": "bug/messaging-topic-after-lost-response", "status": "pass"},
 		{"id": "bug/start-after-cancelled-start", "status": "pass"},
-		{"id": "bug/key-removed-while-active", "status": "known_failure", "note": "upstream bug: every save errors and the last save never ends"},
+		{"id": "bug/key-removed-while-active", "status": "pass"},
 		{"id": "bug/recreated-key-is-not-overwritten", "status": "known_failure", "note": "upstream bug: an old save owns a recreated key with the same load count"},
 		{"id": "bug/restore-version-of-removed-key", "status": "known_failure", "note": "upstream bug: SetAsync returns normally and saves nothing"},
 		{"id": "bug/restore-version-of-corrupted-key", "status": "known_failure", "note": "upstream bug: SetAsync returns normally and saves nothing"},

@@ -1025,7 +1025,7 @@ test("bug/start-after-cancelled-start", function()
 	eq(store:StartSessionAsync("k") ~= nil, true)
 end)
 
-known("bug/key-removed-while-active", "upstream bug: every save errors and the last save never ends", function()
+test("bug/key-removed-while-active", function()
 	local cloud = world()
 	local a = Cloud.server(cloud, "a")
 	local store = a.module.New("s", { n = 0 })
