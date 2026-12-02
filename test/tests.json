@@ -1,7 +1,7 @@
 {
-	"passed": 126,
+	"passed": 128,
 	"failed": 0,
-	"known_failures": 19,
+	"known_failures": 17,
 	"tests": [
 		{"id": "upstream/Access/suite-runs", "status": "pass"},
 		{"id": "upstream/Access/Versioning test", "status": "pass"},
@@ -79,8 +79,8 @@
 		{"id": "close/while-loading", "status": "pass"},
 		{"id": "bug/rejoin-while-last-save-retries-keeps-data", "status": "pass"},
 		{"id": "bug/two-store-handles-one-session", "status": "pass"},
-		{"id": "bug/messaging-topic-after-stolen-job", "status": "known_failure", "note": "upstream bug: subscribes to an id that is not the stored one"},
-		{"id": "bug/messaging-topic-after-lost-response", "status": "known_failure", "note": "upstream bug: subscribes to an id that is not the stored one"},
+		{"id": "bug/messaging-topic-after-stolen-job", "status": "pass"},
+		{"id": "bug/messaging-topic-after-lost-response", "status": "pass"},
 		{"id": "bug/start-after-cancelled-start", "status": "known_failure", "note": "upstream bug: the second call gets nil from the first call's cancelled load"},
 		{"id": "bug/key-removed-while-active", "status": "known_failure", "note": "upstream bug: every save errors and the last save never ends"},
 		{"id": "bug/recreated-key-is-not-overwritten", "status": "known_failure", "note": "upstream bug: an old save owns a recreated key with the same load count"},

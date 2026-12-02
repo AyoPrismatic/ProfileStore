@@ -990,7 +990,7 @@ test("bug/two-store-handles-one-session", function()
 end)
 
 for _, how in { "stolen-job", "lost-response" } do
-	known(`bug/messaging-topic-after-{how}`, "upstream bug: subscribes to an id that is not the stored one", function()
+	test(`bug/messaging-topic-after-{how}`, function()
 		local cloud = world()
 		local a, b = Cloud.server(cloud, "a"), Cloud.server(cloud, "b")
 		local store = a.module.New("s", { n = 0 })

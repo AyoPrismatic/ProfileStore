@@ -1567,7 +1567,7 @@ function ProfileStore:StartSessionAsync(profile_key, params)
 					if is_mock ~= true and DataStoreState == "Access" then
 						
 						-- Use MessagingService to quickly detect session conflicts and resolve them quickly:
-						task.spawn(RobloxMessageSubscription, profile, unique_session_id) -- Blocking prevention
+						task.spawn(RobloxMessageSubscription, profile, active_session[3]) -- Blocking prevention
 						
 					end
 
