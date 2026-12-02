@@ -828,14 +828,17 @@ local function SaveProfileAsync(profile, is_ending_session, is_overwriting, last
 						-- ProfileStore module format: {{update_id, update_data}, ...}
 
 						if next(locked_updates) ~= nil then
-							local i = 1
-							while i <= #active_updates do
+							local count = #active_updates
+							local kept = 0
+							for i = 1, count do
 								local update = active_updates[i]
-								if locked_updates[update[1]] == true then
-									table.remove(active_updates, i)
-								else
-									i += 1
+								if locked_updates[update[1]] ~= true then
+									kept += 1
+									active_updates[kept] = update
 								end
+							end
+							for i = kept + 1, count do
+								active_updates[i] = nil
 							end
 						end
 

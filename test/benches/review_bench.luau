@@ -132,11 +132,11 @@ H.bench({ upstream = true }, {}, {
 		end,
 	},
 	{
-		"save that clears 500 messages",
+		"save that clears 1000 messages",
 		function(which)
 			local state = setup(0)(which)
 			run(function()
-				for i = 1, 500 do
+				for i = 1, 1000 do
 					state.store:MessageAsync("k", { id = i })
 				end
 				state.profile = state.store:StartSessionAsync("k")
