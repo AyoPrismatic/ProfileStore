@@ -1108,7 +1108,7 @@ test("bug/buffers-are-copied", function()
 	eq(buffer.readu8(template.b, 0), 0)
 end)
 
-known("bug/end-session-inside-listeners", "upstream bug: releasing recurses and fires the signals again", function()
+test("bug/end-session-inside-listeners", function()
 	for _, name in { "OnSave", "OnLastSave" } do
 		local p = Cloud.server(world(), "a").module.New("s", { n = 0 }):StartSessionAsync("k")
 		local ends, lasts, depth = 0, 0, 0

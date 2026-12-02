@@ -727,6 +727,13 @@ local function SaveProfileAsync(profile, is_ending_session, is_overwriting, last
 		error(`[{script.Name}]: Developer code likely set "Profile.Data" to a non-table value! (STORE:{profile.ProfileStore.Name}; KEY:{profile.Key})`)
 	end
 
+	if is_ending_session == true then
+		if profile.is_ending == true then
+			return -- Called again from an OnSave / OnLastSave listener
+		end
+		profile.is_ending = true
+	end
+
 	profile.OnSave:Fire()
 	if is_ending_session == true then
 		profile.OnLastSave:Fire(last_save_reason or "Manual")
