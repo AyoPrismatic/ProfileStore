@@ -1403,7 +1403,7 @@ local function RobloxMessageSubscription(profile, unique_session_id)
 
 	local last_roblox_message = -math.huge
 	
-	local roblox_message_subscription = MessagingService:SubscribeAsync("PS_" .. unique_session_id, function(message)
+	local function on_message(message)
 		if type(message.Data) == "table" and message.Data.LoadCount == profile.SessionLoadCount then
 			-- High reaction rate, based on numPlayers × 10 DataStore budget as of writing
 			if message.Data.EndSession == true or os.clock() - last_roblox_message > 6 then
@@ -1417,7 +1417,23 @@ local function RobloxMessageSubscription(profile, unique_session_id)
 				end
 			end
 		end
-	end)
+	end
+
+	local roblox_message_subscription
+
+	while true do
+		local success, result = pcall(function()
+			return MessagingService:SubscribeAsync("PS_" .. unique_session_id, on_message)
+		end)
+		if success == true then
+			roblox_message_subscription = result
+			break
+		end
+		task.wait(10)
+		if profile:IsActive() == false then
+			return
+		end
+	end
 
 	if profile:IsActive() == true then
 		profile.roblox_message_subscription = roblox_message_subscription

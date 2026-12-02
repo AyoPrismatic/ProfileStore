@@ -1,7 +1,7 @@
 {
-	"passed": 161,
+	"passed": 162,
 	"failed": 0,
-	"known_failures": 4,
+	"known_failures": 3,
 	"tests": [
 		{"id": "upstream/Access/suite-runs", "status": "pass"},
 		{"id": "upstream/Access/Versioning test", "status": "pass"},
@@ -94,7 +94,7 @@
 		{"id": "bug/mock-start-keeps-params", "status": "pass"},
 		{"id": "bug/shutdown-during-save-backoff", "status": "pass"},
 		{"id": "bug/shutdown-during-load-backoff", "status": "pass"},
-		{"id": "bug/subscription-is-retried", "status": "known_failure", "note": "upstream bug: one failed SubscribeAsync is final"},
+		{"id": "bug/subscription-is-retried", "status": "pass"},
 		{"id": "bug/auto-save-while-listeners-end-profiles", "status": "known_failure", "note": "upstream bug: the loop indexes a removed profile"},
 		{"id": "bug/shutdown-with-non-table-data", "status": "known_failure", "note": "upstream bug: one broken profile holds shutdown for 30 s"},
 		{"id": "bug/auto-save-gap-stays-under-assume-dead", "status": "known_failure", "note": "upstream bug: players leaving push the remaining saves back up to 785 s"},

@@ -1211,7 +1211,7 @@ test("bug/shutdown-during-load-backoff", function()
 	eq(result, false)
 end)
 
-known("bug/subscription-is-retried", "upstream bug: one failed SubscribeAsync is final", function()
+test("bug/subscription-is-retried", function()
 	local cloud = world({ messaging = false })
 	local a, b = Cloud.server(cloud, "a"), Cloud.server(cloud, "b")
 	local p = a.module.New("s", { n = 0 }):StartSessionAsync("k")
