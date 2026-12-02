@@ -1,3 +1,13 @@
+> **AI-improved fork.** This is `ayoprismatic/profilestore`, a fork of [ProfileStore](https://github.com/MadStudioRoblox/ProfileStore) by loleris (MAD STUDIO), licensed under Apache-2.0.
+> Its changes were made with AI assistance (Claude) and checked against the upstream test suite and an extra suite that simulates several servers (`test/spec.luau`). They were not tested on live servers.
+> It is not affiliated with or endorsed by the upstream author. For the original package, use `lm-loleris/profilestore` on Wally.
+>
+> ```toml
+> ProfileStore = "ayoprismatic/profilestore@^1.0.0"
+> ```
+>
+> Every change is listed in [CHANGELOG.md](CHANGELOG.md).
+
 # MAD STUDIO - ProfileStore
 
 ProfileStore is a Roblox DataStore wrapper that streamlines auto-saving, session locking and a few other features for the game developer. ProfileStore's source code runs on a single ModuleScript.
