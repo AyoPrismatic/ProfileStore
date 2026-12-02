@@ -1,7 +1,7 @@
 {
-	"passed": 159,
+	"passed": 161,
 	"failed": 0,
-	"known_failures": 6,
+	"known_failures": 4,
 	"tests": [
 		{"id": "upstream/Access/suite-runs", "status": "pass"},
 		{"id": "upstream/Access/Versioning test", "status": "pass"},
@@ -92,8 +92,8 @@
 		{"id": "bug/cancelled-queued-thread-does-not-stall-the-key", "status": "pass"},
 		{"id": "bug/end-session-request-after-a-message", "status": "pass"},
 		{"id": "bug/mock-start-keeps-params", "status": "pass"},
-		{"id": "bug/shutdown-during-save-backoff", "status": "known_failure", "note": "upstream bug: shutdown waits out a backoff of up to 20 s"},
-		{"id": "bug/shutdown-during-load-backoff", "status": "known_failure", "note": "upstream bug: shutdown waits out a load backoff of up to 20 s"},
+		{"id": "bug/shutdown-during-save-backoff", "status": "pass"},
+		{"id": "bug/shutdown-during-load-backoff", "status": "pass"},
 		{"id": "bug/subscription-is-retried", "status": "known_failure", "note": "upstream bug: one failed SubscribeAsync is final"},
 		{"id": "bug/auto-save-while-listeners-end-profiles", "status": "known_failure", "note": "upstream bug: the loop indexes a removed profile"},
 		{"id": "bug/shutdown-with-non-table-data", "status": "known_failure", "note": "upstream bug: one broken profile holds shutdown for 30 s"},

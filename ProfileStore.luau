@@ -689,6 +689,16 @@ local function WaitForStoreReady(profile_store)
 	end
 end
 
+local function WaitBackoff(profile_store, seconds) --> exp_backoff -- Next wait time; Stops waiting when the server starts closing
+	local was_closing = profile_store.IsClosing
+	local wait_until = os.clock() + seconds
+	repeat task.wait() until os.clock() >= wait_until or profile_store.IsClosing ~= was_closing
+	if profile_store.IsClosing ~= was_closing then
+		return 1
+	end
+	return math.min(if was_closing == true then 8 else 20, seconds * 2)
+end
+
 local function AddProfileToAutoSave(profile)
 
 	ActiveSessionCheck[profile.session_token] = profile
@@ -980,8 +990,7 @@ local function SaveProfileAsync(profile, is_ending_session, is_overwriting, last
 		elseif repeat_save_flag == true then
 
 			-- DataStore call likely resulted in an error; Repeat the DataStore call shortly
-			task.wait(exp_backoff)
-			exp_backoff = math.min(if last_save_reason == "Shutdown" then 8 else 20, exp_backoff * 2)
+			exp_backoff = WaitBackoff(profile.ProfileStore, exp_backoff)
 
 		end
 
@@ -1690,8 +1699,7 @@ function ProfileStore:StartSessionAsync(profile_key, params)
 				return nil
 			end
 			
-			task.wait(exp_backoff)  -- Repeat the call shortly
-			exp_backoff = math.min(20, exp_backoff * 2)
+			exp_backoff = WaitBackoff(self, exp_backoff) -- Repeat the call shortly
 			
 		end
 

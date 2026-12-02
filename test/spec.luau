@@ -1173,7 +1173,7 @@ test("bug/mock-start-keeps-params", function()
 	)
 end)
 
-known("bug/shutdown-during-save-backoff", "upstream bug: shutdown waits out a backoff of up to 20 s", function()
+test("bug/shutdown-during-save-backoff", function()
 	local cloud = world()
 	local a = Cloud.server(cloud, "a")
 	local p = a.module.New("s", { n = 0 }):StartSessionAsync("k")
@@ -1191,7 +1191,7 @@ known("bug/shutdown-during-save-backoff", "upstream bug: shutdown waits out a ba
 	eq(cloud.raw("s", "k").Data.n, 5)
 end)
 
-known("bug/shutdown-during-load-backoff", "upstream bug: shutdown waits out a load backoff of up to 20 s", function()
+test("bug/shutdown-during-load-backoff", function()
 	local down = true
 	local cloud = world({
 		fail = function()
