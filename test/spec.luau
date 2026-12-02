@@ -971,6 +971,317 @@ known("bug/rejoin-while-last-save-retries-keeps-data", "upstream bug: the new se
 	eq(idle(server), true)
 end)
 
+known("bug/two-store-handles-one-session", "upstream bug: load jobs are kept per store object", function()
+	local cloud = world()
+	local a = Cloud.server(cloud, "a")
+	local results, done = {}, 0
+	for i = 1, 2 do
+		task.spawn(function()
+			results[i] = a.module.New("s"):StartSessionAsync("k") or false
+			done += 1
+		end)
+	end
+	waitUntil(function()
+		return done == 2
+	end)
+	eq(results[1], false)
+	eq(results[2]:IsActive(), true)
+	eq(#a.module.Test().AutoSaveList, 1)
+end)
+
+for _, how in { "stolen-job", "lost-response" } do
+	known(`bug/messaging-topic-after-{how}`, "upstream bug: subscribes to an id that is not the stored one", function()
+		local cloud = world()
+		local a, b = Cloud.server(cloud, "a"), Cloud.server(cloud, "b")
+		local store = a.module.New("s", { n = 0 })
+		if how == "stolen-job" then
+			task.spawn(function()
+				store:StartSessionAsync("k")
+			end)
+		else
+			cloud.loseResponse = 1
+		end
+		local p = store:StartSessionAsync("k")
+		task.wait(1)
+		p.Data.n = 42
+		local start = S.now
+		local pb = b.module.New("s", { n = 0 }):StartSessionAsync("k")
+		eq(pb.Data.n, 42)
+		eq(S.now - start < 10, true, "take-over time")
+	end)
+end
+
+known("bug/start-after-cancelled-start", "upstream bug: the second call gets nil from the first call's cancelled load", function()
+	local store = Cloud.server(world(), "a").module.New("s", { n = 0 })
+	local gone = false
+	task.spawn(function()
+		store:StartSessionAsync("k", {
+			Cancel = function()
+				return gone
+			end,
+		})
+	end)
+	gone = true
+	eq(store:StartSessionAsync("k") ~= nil, true)
+end)
+
+known("bug/key-removed-while-active", "upstream bug: every save errors and the last save never ends", function()
+	local cloud = world()
+	local a = Cloud.server(cloud, "a")
+	local store = a.module.New("s", { n = 0 })
+	local p = store:StartSessionAsync("k")
+	local ended = 0
+	p.OnSessionEnd:Connect(function()
+		ended += 1
+	end)
+	store:RemoveAsync("k")
+	p:Save()
+	task.wait(1)
+	eq(p:IsActive(), false)
+	eq(ended, 1)
+	eq(cloud.raw("s", "k"), nil)
+	local q = store:StartSessionAsync("k")
+	store:RemoveAsync("k")
+	q:EndSession()
+	store:StartSessionAsync("k2")
+	store:RemoveAsync("k2")
+	task.wait(1)
+	eq(a.module.Test().ActiveProfileSaveJobs, 0)
+	local _, done = a.close()
+	eq(done, true, "shutdown finished")
+	eq(cloud.raw("s", "k"), nil)
+	eq(cloud.raw("s", "k2"), nil)
+end)
+
+known("bug/recreated-key-is-not-overwritten", "upstream bug: an old save owns a recreated key with the same load count", function()
+	local cloud = world()
+	local a = Cloud.server(cloud, "a")
+	local store = a.module.New("s", { n = 0 })
+	local p = store:StartSessionAsync("k")
+	local raw = cloud.raw("s", "k")
+	-- The same server id and load count, but another session.
+	raw.MetaData.ActiveSession = { 1, "a", "another-session" }
+	raw.Data = { n = 5 }
+	cloud.put("s", "k", raw)
+	p.Data.n = 77
+	p:Save()
+	task.wait(1)
+	eq(cloud.raw("s", "k").Data.n, 5)
+	eq(cloud.raw("s", "k").MetaData.ActiveSession[3], "another-session")
+	eq(p:IsActive(), false)
+end)
+
+for _, how in { "removed", "corrupted", "messages-only" } do
+	known(`bug/restore-version-of-{how}-key`, "upstream bug: SetAsync returns normally and saves nothing", function()
+		local cloud = world()
+		local store = Cloud.server(cloud, "a").module.New("s", { n = 0 })
+		local p = store:StartSessionAsync("k")
+		p.Data.n = 7
+		p:EndSession()
+		task.wait(1)
+		if how == "corrupted" then
+			cloud.put("s", "k", "text")
+		else
+			store:RemoveAsync("k")
+		end
+		if how == "messages-only" then
+			store:MessageAsync("k", { 1 })
+		end
+		store:GetAsync("k", "2"):SetAsync()
+		eq(cloud.raw("s", "k").Data.n, 7)
+		eq(#cloud.raw("s", "k").GlobalUpdates[2], if how == "messages-only" then 1 else 0)
+		eq(store:StartSessionAsync("k").Data.n, 7)
+	end)
+end
+
+known("bug/buffers-are-copied", "upstream bug: buffers are shared with the template and LastSavedData", function()
+	local template = { b = buffer.create(1), nested = {} }
+	local store = Cloud.server(world(), "a").module.New("s", template)
+	local p, q = store.Mock:StartSessionAsync("k"), store.Mock:StartSessionAsync("k2")
+	buffer.writeu8(p.Data.b, 0, 9)
+	eq(buffer.readu8(p.LastSavedData.b, 0), 0)
+	eq(buffer.readu8(q.Data.b, 0), 0)
+	eq(buffer.readu8(template.b, 0), 0)
+	p.Data.b = nil
+	p:Reconcile()
+	buffer.writeu8(p.Data.b, 0, 9)
+	eq(buffer.readu8(template.b, 0), 0)
+end)
+
+known("bug/end-session-inside-listeners", "upstream bug: releasing recurses and fires the signals again", function()
+	for _, name in { "OnSave", "OnLastSave" } do
+		local p = Cloud.server(world(), "a").module.New("s", { n = 0 }):StartSessionAsync("k")
+		local ends, lasts, depth = 0, 0, 0
+		p.OnSessionEnd:Connect(function()
+			ends += 1
+		end)
+		p.OnLastSave:Connect(function()
+			lasts += 1
+		end)
+		p[name]:Connect(function()
+			depth += 1
+			if depth < 20 then
+				p:EndSession()
+			end
+		end)
+		p:EndSession()
+		task.wait(2)
+		eq(ends, 1, "OnSessionEnd")
+		eq(lasts, 1, "OnLastSave")
+	end
+end)
+
+known("bug/cancelled-queued-thread-does-not-stall-the-key", "upstream bug: the queue stops at a dead thread", function()
+	local cloud = world()
+	local a = Cloud.server(cloud, "a")
+	local store = a.module.New("s", { n = 0 })
+	local p = store:StartSessionAsync("k")
+	p:Save()
+	for _ = 1, 2 do
+		task.cancel(task.spawn(function()
+			store:GetAsync("k")
+		end))
+	end
+	p.Data.n = 5
+	p:EndSession()
+	task.wait(2)
+	eq(cloud.raw("s", "k").Data.n, 5)
+	eq(idle(a), true)
+end)
+
+known("bug/end-session-request-after-a-message", "upstream bug: the 6 s message limit drops the EndSession request", function()
+	local cloud = world()
+	local a, b = Cloud.server(cloud, "a"), Cloud.server(cloud, "b")
+	a.module.New("s", { n = 0 }):StartSessionAsync("k").Data.n = 42
+	task.wait(1)
+	local store = b.module.New("s", { n = 0 })
+	store:MessageAsync("k", { 1 })
+	task.wait(1)
+	local start = S.now
+	eq(store:StartSessionAsync("k").Data.n, 42)
+	eq(S.now - start < 6, true, "take-over time")
+end)
+
+known("bug/mock-start-keeps-params", "upstream bug: Mock:StartSessionAsync drops params", function()
+	eq(
+		Cloud.server(world(), "a").module.New("s").Mock:StartSessionAsync("k", {
+			Cancel = function()
+				return true
+			end,
+		}),
+		nil
+	)
+end)
+
+known("bug/shutdown-during-save-backoff", "upstream bug: shutdown waits out a backoff of up to 20 s", function()
+	local cloud = world()
+	local a = Cloud.server(cloud, "a")
+	local p = a.module.New("s", { n = 0 }):StartSessionAsync("k")
+	p.Data.n = 5
+	local down = true
+	cloud.fail = function()
+		return if down then "down" else nil
+	end
+	p:EndSession()
+	task.wait(32)
+	down = false
+	local took, done = a.close()
+	eq(done, true)
+	eq(took < 2, true, `close took {took}`)
+	eq(cloud.raw("s", "k").Data.n, 5)
+end)
+
+known("bug/shutdown-during-load-backoff", "upstream bug: shutdown waits out a load backoff of up to 20 s", function()
+	local down = true
+	local cloud = world({
+		fail = function()
+			return if down then "down" else nil
+		end,
+	})
+	local a = Cloud.server(cloud, "a")
+	local result
+	task.spawn(function()
+		result = a.module.New("s"):StartSessionAsync("k") or false
+	end)
+	task.wait(32)
+	down = false
+	local took, done = a.close()
+	eq(done, true)
+	eq(took < 2, true, `close took {took}`)
+	eq(result, false)
+end)
+
+known("bug/subscription-is-retried", "upstream bug: one failed SubscribeAsync is final", function()
+	local cloud = world({ messaging = false })
+	local a, b = Cloud.server(cloud, "a"), Cloud.server(cloud, "b")
+	local p = a.module.New("s", { n = 0 }):StartSessionAsync("k")
+	task.wait(1)
+	cloud.messaging = true
+	task.wait(15)
+	p.Data.n = 42
+	local start = S.now
+	eq(b.module.New("s", { n = 0 }):StartSessionAsync("k").Data.n, 42)
+	eq(S.now - start < 10, true, "take-over time")
+end)
+
+known("bug/auto-save-while-listeners-end-profiles", "upstream bug: the loop indexes a removed profile", function()
+	local a = Cloud.server(world(), "a")
+	local store = a.module.New("s", { n = 0 })
+	local ps = {}
+	for i = 1, 4 do
+		ps[i] = store:StartSessionAsync(`k{i}`)
+	end
+	for i = 1, 4 do
+		ps[i].OnSave:Connect(function()
+			for _, p in ps do
+				if p ~= ps[i] then
+					p:EndSession()
+				end
+			end
+		end)
+	end
+	a.module.SetConstant("AUTO_SAVE_PERIOD", 0.02)
+	task.wait(2)
+end)
+
+known("bug/shutdown-with-non-table-data", "upstream bug: one broken profile holds shutdown for 30 s", function()
+	local cloud = world()
+	local a = Cloud.server(cloud, "a")
+	local store = a.module.New("s", { n = 0 })
+	store:StartSessionAsync("bad").Data = 5
+	store:StartSessionAsync("good").Data.n = 1
+	local took, done = a.close()
+	eq(done, true)
+	eq(took < 2, true)
+	eq(cloud.raw("s", "good").Data.n, 1)
+	eq(#H.takeErrors(), 1) -- still reported
+end)
+
+known("bug/auto-save-gap-stays-under-assume-dead", "upstream bug: players leaving push the remaining saves back up to 785 s", function()
+	local a = Cloud.server(world(), "a")
+	local store = a.module.New("s", { n = 0 })
+	local ps, last, gap = {}, {}, 0
+	for i = 1, 30 do
+		ps[i] = store:StartSessionAsync(`k{i}`)
+		last[i] = S.now
+		ps[i].OnAfterSave:Connect(function()
+			gap = math.max(gap, S.now - last[i])
+			last[i] = S.now
+		end)
+	end
+	-- Everyone but two players leaves in waves.
+	task.wait(590)
+	for i = 1, 14 do
+		ps[i]:EndSession()
+	end
+	task.wait(150)
+	for i = 16, 29 do
+		ps[i]:EndSession()
+	end
+	task.wait(900)
+	eq(gap < 330, true, `longest gap {gap}`)
+end)
+
 -- Random play between servers --------------------------------------------------
 
 -- Players hop between three servers. Every session adds 1 to a counter it reads from the

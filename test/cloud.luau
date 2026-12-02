@@ -169,6 +169,10 @@ local function dataStore(cloud, name)
 			return nil, nil
 		end
 		entry = write(key, value, userIds, metadata)
+		if (cloud.loseResponse or 0) > 0 then
+			cloud.loseResponse -= 1
+			error("502: the write went through, the response was lost", 0)
+		end
 		return copy(entry.value), keyInfo(entry, #entry.versions)
 	end
 	function store:RemoveAsync(key)
