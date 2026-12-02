@@ -350,6 +350,9 @@ local UpdateQueue = { -- For stability sake, we won't do UpdateAsync calls for t
 	--]]
 }
 
+local LoadJobs = {} -- {[session_token] = {load_id, {loaded_data, key_info} or nil}, ...}
+local LatestStart = setmetatable({}, {__mode = "v"}) -- {[session_token] = marker, ...} Newest StartSessionAsync call for every profile
+
 local PendingLastSaves = {} -- {[session_token] = profile, ...} Ended profiles with a last save that hasn't succeeded yet
 
 local function WaitInUpdateQueue(session_token) --> next_in_queue()
@@ -1302,8 +1305,6 @@ function ProfileStore.New(store_name, template)
 
 		template = template,
 		data_store = nil,
-		load_jobs = {},
-		mock_load_jobs = {},
 		is_ready = true,
 
 	}
@@ -1421,7 +1422,14 @@ function ProfileStore:StartSessionAsync(profile_key, params)
 	local start = os.clock()
 	local exp_backoff = 1
 
+	local start_marker = {}
+	LatestStart[session_token] = start_marker
+
 	while ProfileStore.IsClosing == false and cancel_condition() == false do
+
+		if LatestStart[session_token] ~= start_marker then
+			break -- StartSessionAsync was called again for the same key - the newest call gets the profile
+		end
 
 		-- This server still has to save the previous session of this profile - loading now would read old data
 		-- and make that save lose ownership:
@@ -1439,8 +1447,7 @@ function ProfileStore:StartSessionAsync(profile_key, params)
 
 		LoadIndex += 1
 		local load_id = LoadIndex
-		local profile_load_jobs = is_mock == true and self.mock_load_jobs or self.load_jobs
-		local profile_load_job = profile_load_jobs[profile_key] -- {load_id, {loaded_data, key_info} or nil}
+		local profile_load_job = LoadJobs[session_token]
 
 		local loaded_data, key_info
 		local unique_session_id = HttpService:GenerateGUID(false)
@@ -1453,7 +1460,7 @@ function ProfileStore:StartSessionAsync(profile_key, params)
 			end
 			if profile_load_job[1] == load_id then -- Load job hasn't been double-stolen
 				loaded_data, key_info = table.unpack(profile_load_job[2])
-				profile_load_jobs[profile_key] = nil
+				LoadJobs[session_token] = nil
 			else
 				ActiveProfileLoadJobs = ActiveProfileLoadJobs - 1
 				return nil
@@ -1462,7 +1469,7 @@ function ProfileStore:StartSessionAsync(profile_key, params)
 		else
 
 			profile_load_job = {load_id, nil}
-			profile_load_jobs[profile_key] = profile_load_job
+			LoadJobs[session_token] = profile_load_job
 
 			profile_load_job[2] = table.pack(UpdateAsync(
 				self,
@@ -1537,7 +1544,7 @@ function ProfileStore:StartSessionAsync(profile_key, params)
 				))
 			if profile_load_job[1] == load_id then -- Load job hasn't been stolen
 				loaded_data, key_info = table.unpack(profile_load_job[2])
-				profile_load_jobs[profile_key] = nil
+				LoadJobs[session_token] = nil
 			else
 				ActiveProfileLoadJobs = ActiveProfileLoadJobs - 1
 				return nil -- Load job stolen

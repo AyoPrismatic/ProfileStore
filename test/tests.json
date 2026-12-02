@@ -1,7 +1,7 @@
 {
-	"passed": 124,
+	"passed": 126,
 	"failed": 0,
-	"known_failures": 21,
+	"known_failures": 19,
 	"tests": [
 		{"id": "upstream/Access/suite-runs", "status": "pass"},
 		{"id": "upstream/Access/Versioning test", "status": "pass"},
@@ -57,7 +57,7 @@
 		{"id": "lock/steal-param", "status": "pass"},
 		{"id": "lock/newer-request-wins-between-two-waiting-servers", "status": "pass"},
 		{"id": "lock/old-owner-cannot-write-after-same-server-reload", "status": "pass"},
-		{"id": "bug/waiting-start-and-second-start-on-same-server", "status": "known_failure", "note": "upstream bug: both calls get a profile, the first one stays in the auto-save list"},
+		{"id": "bug/waiting-start-and-second-start-on-same-server", "status": "pass"},
 		{"id": "message/offline-then-loaded", "status": "pass"},
 		{"id": "message/to-active-profile-here-and-elsewhere", "status": "pass"},
 		{"id": "message/queue-limit-keeps-newest", "status": "pass"},
@@ -78,7 +78,7 @@
 		{"id": "close/listener-ending-other-profiles", "status": "pass"},
 		{"id": "close/while-loading", "status": "pass"},
 		{"id": "bug/rejoin-while-last-save-retries-keeps-data", "status": "pass"},
-		{"id": "bug/two-store-handles-one-session", "status": "known_failure", "note": "upstream bug: load jobs are kept per store object"},
+		{"id": "bug/two-store-handles-one-session", "status": "pass"},
 		{"id": "bug/messaging-topic-after-stolen-job", "status": "known_failure", "note": "upstream bug: subscribes to an id that is not the stored one"},
 		{"id": "bug/messaging-topic-after-lost-response", "status": "known_failure", "note": "upstream bug: subscribes to an id that is not the stored one"},
 		{"id": "bug/start-after-cancelled-start", "status": "known_failure", "note": "upstream bug: the second call gets nil from the first call's cancelled load"},

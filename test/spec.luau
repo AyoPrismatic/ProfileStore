@@ -524,7 +524,7 @@ test("lock/old-owner-cannot-write-after-same-server-reload", function()
 	eq(p2:IsActive(), true)
 end)
 
-known("bug/waiting-start-and-second-start-on-same-server", "upstream bug: both calls get a profile, the first one stays in the auto-save list", function()
+test("bug/waiting-start-and-second-start-on-same-server", function()
 	-- Two calls for one key while another (dead) server holds the lock: at most one active
 	-- profile may come out, and nothing may be left behind.
 	local cloud = world({ messaging = false })
@@ -971,7 +971,7 @@ test("bug/rejoin-while-last-save-retries-keeps-data", function()
 	eq(idle(server), true)
 end)
 
-known("bug/two-store-handles-one-session", "upstream bug: load jobs are kept per store object", function()
+test("bug/two-store-handles-one-session", function()
 	local cloud = world()
 	local a = Cloud.server(cloud, "a")
 	local results, done = {}, 0
