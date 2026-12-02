@@ -350,6 +350,8 @@ local UpdateQueue = { -- For stability sake, we won't do UpdateAsync calls for t
 	--]]
 }
 
+local PendingLastSaves = {} -- {[session_token] = profile, ...} Ended profiles with a last save that hasn't succeeded yet
+
 local function WaitInUpdateQueue(session_token) --> next_in_queue()
 
 	local is_first = false
@@ -721,6 +723,7 @@ local function SaveProfileAsync(profile, is_ending_session, is_overwriting, last
 		if profile.roblox_message_subscription ~= nil then
 			profile.roblox_message_subscription:Disconnect()
 		end
+		PendingLastSaves[profile.session_token] = profile
 		RemoveProfileFromAutoSave(profile)
 		profile.OnSessionEnd:Fire()
 	end
@@ -931,6 +934,10 @@ local function SaveProfileAsync(profile, is_ending_session, is_overwriting, last
 
 		end
 
+	end
+
+	if PendingLastSaves[profile.session_token] == profile then
+		PendingLastSaves[profile.session_token] = nil
 	end
 
 	ActiveProfileSaveJobs = ActiveProfileSaveJobs - 1
@@ -1415,6 +1422,14 @@ function ProfileStore:StartSessionAsync(profile_key, params)
 	local exp_backoff = 1
 
 	while ProfileStore.IsClosing == false and cancel_condition() == false do
+
+		-- This server still has to save the previous session of this profile - loading now would read old data
+		-- and make that save lose ownership:
+
+		if PendingLastSaves[session_token] ~= nil and os.clock() - start < START_SESSION_TIMEOUT then
+			task.wait()
+			continue
+		end
 
 		-- Load profile:
 

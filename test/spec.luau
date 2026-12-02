@@ -951,7 +951,7 @@ end)
 
 -- More upstream bugs -----------------------------------------------------------
 
-known("bug/rejoin-while-last-save-retries-keeps-data", "upstream bug: the new session reads old data and the retried save is dropped", function()
+test("bug/rejoin-while-last-save-retries-keeps-data", function()
 	local cloud = world()
 	local server = Cloud.server(cloud, "a")
 	local store = server.module.New("s", { n = 0 })
@@ -1286,7 +1286,7 @@ end)
 
 -- Players hop between three servers. Every session adds 1 to a counter it reads from the
 -- profile, so a lost or doubled save shows up in the total. failRate = 1/n calls fail.
-local function hop(seed, failRate)
+local function hop(seed, failRate, loseRate)
 	local x = seed * 104729
 	local function rand(n)
 		x = (x * 1103515245 + 12345) % 2147483648
@@ -1295,6 +1295,12 @@ local function hop(seed, failRate)
 	local cloud = world()
 	cloud.fail = failRate and function()
 		return if rand(failRate) == 1 then "random failure" else nil
+	end
+	if loseRate then
+		cloud.fail = function(op)
+			cloud.loseResponse = if op == "Update" and rand(loseRate) == 1 then 1 else 0
+			return nil
+		end
 	end
 	local servers = {}
 	for i = 1, 3 do
@@ -1340,11 +1346,10 @@ for seed = 1, 10 do
 		hop(seed)
 	end)
 end
-known("fuzz/hopping-with-failures", "upstream bug: see bug/rejoin-while-last-save-retries-keeps-data", function()
-	for seed = 1, 30 do
+for seed = 1, 40 do
+	test(`fuzz/hopping-with-failures-{seed}`, function()
 		hop(seed, 10)
-		assert(#S.errors == 0, `seed {seed}: {S.errors[1]}`)
-	end
-end)
+	end)
+end
 
 H.finish("test/tests.json")
