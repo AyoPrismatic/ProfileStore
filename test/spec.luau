@@ -1072,7 +1072,7 @@ test("bug/recreated-key-is-not-overwritten", function()
 end)
 
 for _, how in { "removed", "corrupted", "messages-only" } do
-	known(`bug/restore-version-of-{how}-key`, "upstream bug: SetAsync returns normally and saves nothing", function()
+	test(`bug/restore-version-of-{how}-key`, function()
 		local cloud = world()
 		local store = Cloud.server(cloud, "a").module.New("s", { n = 0 })
 		local p = store:StartSessionAsync("k")

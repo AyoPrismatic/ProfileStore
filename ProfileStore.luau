@@ -817,6 +817,11 @@ local function SaveProfileAsync(profile, is_ending_session, is_overwriting, last
 
 						else
 
+							latest_data.MetaData = latest_data.MetaData or {
+								ProfileCreateTime = profile.FirstSessionTime,
+								SessionLoadCount = profile.SessionLoadCount,
+								MetaTags = {}, -- Backwards compatibility with ProfileService
+							}
 							latest_data.MetaData.ActiveSession = nil
 							latest_data.MetaData.ForceLoadSession = nil
 
