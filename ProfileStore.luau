@@ -537,7 +537,10 @@ local function UpdateAsync(profile_store, profile_key, transform_params, is_user
 
 	local loaded_data, key_info
 	
-	local next_in_queue = WaitInUpdateQueue(SessionToken(profile_store.Name, profile_key, is_user_mock))
+	local next_in_queue -- (A specific version never changes, so reading it doesn't have to wait for other calls)
+	if version == nil then
+		next_in_queue = WaitInUpdateQueue(SessionToken(profile_store.Name, profile_key, is_user_mock))
+	end
 
 	local success = true
 
@@ -654,7 +657,9 @@ local function UpdateAsync(profile_store, profile_key, transform_params, is_user
 
 	end)
 
-	next_in_queue()
+	if next_in_queue ~= nil then
+		next_in_queue()
+	end
 
 	if success == true and type(loaded_data) == "table" then
 		-- Invalid data handling:

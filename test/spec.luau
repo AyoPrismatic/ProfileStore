@@ -1311,7 +1311,7 @@ test("bug/cancelled-runner-keeps-signals-working", function()
 	eq(n, 2)
 end)
 
-known("versions/reads-do-not-queue", "upstream: every version read of a key waits for the one before", function()
+test("versions/reads-do-not-queue", function()
 	local cloud = world({ latency = 1 })
 	local store = Cloud.server(cloud, "a").module.New("s", { n = 0 })
 	local p = store:StartSessionAsync("k")
