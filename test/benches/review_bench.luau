@@ -132,6 +132,29 @@ H.bench({ upstream = true }, {}, {
 		end,
 	},
 	{
+		"save that clears 500 messages",
+		function(which)
+			local state = setup(0)(which)
+			run(function()
+				for i = 1, 500 do
+					state.store:MessageAsync("k", { id = i })
+				end
+				state.profile = state.store:StartSessionAsync("k")
+				state.profile:MessageHandler(function(_, processed)
+					processed()
+				end)
+			end)
+			return state
+		end,
+		function(_, state)
+			run(function()
+				state.profile:Save()
+				H.task.wait()
+				H.task.wait()
+			end)
+		end,
+	},
+	{
 		"read 500 messages, 3 handlers",
 		function(which)
 			local state = setup(0)(which)

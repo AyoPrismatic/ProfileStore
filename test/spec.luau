@@ -1282,6 +1282,18 @@ test("bug/auto-save-gap-stays-under-assume-dead", function()
 	eq(gap < 330, true, `longest gap {gap}`)
 end)
 
+test("copy/metatables-and-frozen-tables", function()
+	local template = {
+		meta = setmetatable({ a = 1 }, { __index = { b = 2 }, __metatable = "locked" }),
+		frozen = table.freeze({ list = table.freeze({ 1, 2 }) }),
+	}
+	local p = Cloud.server(world(), "a").module.New("s", template).Mock:StartSessionAsync("k")
+	eq(getmetatable(p.Data.meta), nil)
+	deepEq(p.Data, { meta = { a = 1 }, frozen = { list = { 1, 2 } } })
+	table.insert(p.Data.frozen.list, 3)
+	eq(#template.frozen.list, 2)
+end)
+
 -- Random play between servers --------------------------------------------------
 
 -- Players hop between three servers. Every session adds 1 to a counter it reads from the

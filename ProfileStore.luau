@@ -408,14 +408,20 @@ local function CopyBuffer(source)
 end
 
 local function DeepCopyTable(t)
-	local copy = {}
-	for key, value in pairs(t) do
+	local copy
+	if getmetatable(t) == nil then
+		copy = table.clone(t)
+	else -- (table.clone would keep the metatable)
+		copy = {}
+		for key, value in pairs(t) do
+			copy[key] = value
+		end
+	end
+	for key, value in pairs(copy) do
 		if type(value) == "table" then
 			copy[key] = DeepCopyTable(value)
 		elseif type(value) == "buffer" then
 			copy[key] = CopyBuffer(value)
-		else
-			copy[key] = value
 		end
 	end
 	return copy

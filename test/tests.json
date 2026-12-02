@@ -1,5 +1,5 @@
 {
-	"passed": 165,
+	"passed": 166,
 	"failed": 0,
 	"known_failures": 0,
 	"tests": [
@@ -98,6 +98,7 @@
 		{"id": "bug/auto-save-while-listeners-end-profiles", "status": "pass"},
 		{"id": "bug/shutdown-with-non-table-data", "status": "pass"},
 		{"id": "bug/auto-save-gap-stays-under-assume-dead", "status": "pass"},
+		{"id": "copy/metatables-and-frozen-tables", "status": "pass"},
 		{"id": "fuzz/hopping-1", "status": "pass"},
 		{"id": "fuzz/hopping-2", "status": "pass"},
 		{"id": "fuzz/hopping-3", "status": "pass"},
