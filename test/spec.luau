@@ -1131,7 +1131,7 @@ test("bug/end-session-inside-listeners", function()
 	end
 end)
 
-known("bug/cancelled-queued-thread-does-not-stall-the-key", "upstream bug: the queue stops at a dead thread", function()
+test("bug/cancelled-queued-thread-does-not-stall-the-key", function()
 	local cloud = world()
 	local a = Cloud.server(cloud, "a")
 	local store = a.module.New("s", { n = 0 })

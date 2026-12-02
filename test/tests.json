@@ -1,7 +1,7 @@
 {
-	"passed": 156,
+	"passed": 157,
 	"failed": 0,
-	"known_failures": 9,
+	"known_failures": 8,
 	"tests": [
 		{"id": "upstream/Access/suite-runs", "status": "pass"},
 		{"id": "upstream/Access/Versioning test", "status": "pass"},
@@ -89,7 +89,7 @@
 		{"id": "bug/restore-version-of-messages-only-key", "status": "pass"},
 		{"id": "bug/buffers-are-copied", "status": "pass"},
 		{"id": "bug/end-session-inside-listeners", "status": "pass"},
-		{"id": "bug/cancelled-queued-thread-does-not-stall-the-key", "status": "known_failure", "note": "upstream bug: the queue stops at a dead thread"},
+		{"id": "bug/cancelled-queued-thread-does-not-stall-the-key", "status": "pass"},
 		{"id": "bug/end-session-request-after-a-message", "status": "known_failure", "note": "upstream bug: the 6 s message limit drops the EndSession request"},
 		{"id": "bug/mock-start-keeps-params", "status": "known_failure", "note": "upstream bug: Mock:StartSessionAsync drops params"},
 		{"id": "bug/shutdown-during-save-backoff", "status": "known_failure", "note": "upstream bug: shutdown waits out a backoff of up to 20 s"},

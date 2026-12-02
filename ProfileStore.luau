@@ -373,8 +373,11 @@ local function WaitInUpdateQueue(session_token) --> next_in_queue()
 
 	return function()
 		local next_co = table.remove(queue, 1)
+		while next_co ~= nil and coroutine.status(next_co) == "dead" do
+			next_co = table.remove(queue, 1)
+		end
 		if next_co ~= nil then
-			coroutine.resume(next_co)
+			task.spawn(next_co)
 		else
 			UpdateQueue[session_token] = nil
 		end
