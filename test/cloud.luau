@@ -6,7 +6,7 @@
 -- server loads its own copy of the module with its own JobId. Time is virtual.
 
 local fs = require("@lune/fs")
-local serde = require("@lune/serde")
+
 local H = require("./harness")
 local task, S = H.task, H.scheduler
 
@@ -44,9 +44,9 @@ local function toJson(value)
 end
 
 local moduleSource, upstreamSource
-function Cloud.loadSources()
+function Cloud.loadSources(baseline)
 	moduleSource = fs.readFile("ProfileStore.luau")
-	upstreamSource = if fs.isFile("test/upstream.luau") then fs.readFile("test/upstream.luau") else nil
+	upstreamSource = fs.readFile(baseline or "test/upstream.luau")
 end
 
 local os_ = table.clone(os)
@@ -225,7 +225,7 @@ local function dataStore(cloud, name)
 end
 
 -- Loads ProfileStore as server `jobId`. options: studio ("NoAccess" | "NoInternet" | "Access"),
--- upstream = true for the unmodified 2.x source, files = extra ModuleScripts.
+-- upstream = true for the unmodified upstream source, script = a Script's source to run.
 function Cloud.server(cloud, jobId, options)
 	options = options or {}
 	local server = { JobId = jobId, closing = {}, prints = {}, alive = true }
@@ -381,5 +381,5 @@ function Cloud.pump(cloud)
 	end)
 end
 
-Cloud.json = serde
+
 return Cloud

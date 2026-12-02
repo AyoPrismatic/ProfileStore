@@ -233,7 +233,17 @@ H.class("BindableEvent", nil, { "Event" })
 
 local methods = {}
 H.methods = methods
-local data = setmetatable({}, { __mode = "k" })
+-- Per-instance state lives on the instance: a weak-keyed table would keep every instance
+-- alive, because its values point back at the keys.
+local DATA = {}
+local data = setmetatable({}, {
+	__index = function(_, inst)
+		return rawget(inst, DATA)
+	end,
+	__newindex = function(_, inst, value)
+		rawset(inst, DATA, value)
+	end,
+})
 H.data = data
 
 local function superOf(class)
@@ -588,8 +598,7 @@ H.service("Workspace")
 
 -- Module loading --------------------------------------------------------------
 
-local cache = setmetatable({}, { __mode = "k" })
-local sources = setmetatable({}, { __mode = "k" })
+
 H.options = { optimizationLevel = 2, codegenEnabled = false }
 H.globals = {
 	game = H.game,
@@ -630,17 +639,17 @@ end
 -- Runs the module's source with the fake globals in scope as locals, so builtins keep
 -- their fast paths (a custom environment would turn those off and distort benches).
 function H.require(node)
-	local entry = cache[node]
+	local entry = data[node].moduleCache
 	if entry then
 		assert(entry.done, "Requested module was required recursively")
 		return entry.value
 	end
-	local source = sources[node]
+	local source = data[node].moduleSource
 	if not source then
 		error(`harness: {tostring(node)} is not a loaded ModuleScript`, 2)
 	end
 	entry = {}
-	cache[node] = entry
+	data[node].moduleCache = entry
 	if type(source) == "function" then
 		entry.value = source(node)
 	else
@@ -667,7 +676,7 @@ end
 -- A ModuleScript from source text, or from a function returning the module's value.
 function H.module(name, parent, source)
 	local node = H.instance("ModuleScript", name, parent)
-	sources[node] = source
+	data[node].moduleSource = source
 	return node
 end
 
