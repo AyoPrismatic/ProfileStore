@@ -2,6 +2,8 @@
 > Its changes were made with AI assistance (Claude) and checked against the upstream test suite and an extra suite that simulates several servers (`test/spec.luau`). They were not tested on live servers.
 > It is not affiliated with or endorsed by the upstream author. For the original package, use `lm-loleris/profilestore` on Wally.
 >
+> This checkout is version `1.0.1` (unreleased). The Wally example accepts compatible versions starting at `1.0.0`.
+>
 > ```toml
 > ProfileStore = "ayoprismatic/profilestore@^1.0.0"
 > ```

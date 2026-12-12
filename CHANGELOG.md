@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1 (unreleased)
+
+- Reduced repeated type checks when copying profile data.
+- Added regression coverage for nested buffers and snapshot isolation.
+
 ## 1.0.0
 
 Fork of `lm-loleris/profilestore@1.0.3` (MadStudioRoblox/ProfileStore commit 45c9847). Same
