@@ -1294,6 +1294,44 @@ test("copy/metatables-and-frozen-tables", function()
 	eq(#template.frozen.list, 2)
 end)
 
+test("copy/nested-values-stay-isolated-across-sessions-and-snapshots", function()
+	local leaf = table.freeze({ buf = buffer.create(1), n = 1, s = "x", off = false })
+	local template = { deep = setmetatable({ list = table.freeze({ leaf }) }, {}) }
+	local store = Cloud.server(world(), "a").module.New("s", template).Mock
+	local function holds(data, value)
+		local copy = data.deep.list[1]
+		eq(buffer.readu8(copy.buf, 0), value)
+		deepEq({ copy.n, copy.s, copy.off }, { 1 + value, "x", false })
+	end
+	local function set(data, value)
+		local copy = data.deep.list[1]
+		buffer.writeu8(copy.buf, 0, value)
+		copy.n = 1 + value
+	end
+	local a, b = store:StartSessionAsync("a"), store:StartSessionAsync("b")
+
+	set(a.Data, 2)
+	for _, data in { a.LastSavedData, b.Data, store:GetAsync("a").Data, template } do
+		holds(data, 0)
+	end
+
+	a:Save()
+	task.wait(1)
+	set(a.Data, 3)
+	holds(a.LastSavedData, 2)
+	local view = store:GetAsync("a")
+	holds(view.Data, 2)
+	set(view.Data, 4)
+	holds(store:GetAsync("a").Data, 2)
+
+	b.Data.deep = nil
+	b:Reconcile()
+	eq(getmetatable(b.Data.deep), nil)
+	holds(b.Data, 0)
+	set(b.Data, 5)
+	holds(template, 0)
+end)
+
 test("bug/cancelled-runner-keeps-signals-working", function()
 	local M = Cloud.server(world(), "a").module
 	local store = M.New("s")

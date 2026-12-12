@@ -1,5 +1,5 @@
 {
-	"passed": 168,
+	"passed": 169,
 	"failed": 0,
 	"known_failures": 0,
 	"tests": [
@@ -99,6 +99,7 @@
 		{"id": "bug/shutdown-with-non-table-data", "status": "pass"},
 		{"id": "bug/auto-save-gap-stays-under-assume-dead", "status": "pass"},
 		{"id": "copy/metatables-and-frozen-tables", "status": "pass"},
+		{"id": "copy/nested-values-stay-isolated-across-sessions-and-snapshots", "status": "pass"},
 		{"id": "bug/cancelled-runner-keeps-signals-working", "status": "pass"},
 		{"id": "versions/reads-do-not-queue", "status": "pass"},
 		{"id": "fuzz/hopping-1", "status": "pass"},
