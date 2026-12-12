@@ -418,9 +418,10 @@ local function DeepCopyTable(t)
 		end
 	end
 	for key, value in pairs(copy) do
-		if type(value) == "table" then
+		local kind = type(value)
+		if kind == "table" then
 			copy[key] = DeepCopyTable(value)
-		elseif type(value) == "buffer" then
+		elseif kind == "buffer" then
 			copy[key] = CopyBuffer(value)
 		end
 	end
