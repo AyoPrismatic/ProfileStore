@@ -1,3 +1,6 @@
+--!strict
+--!optimize 2
+-- Modified by AyoPrismatic in 2026. See NOTICE and CHANGELOG.md.
 --[[
 MAD STUDIO (by loleris)
 
@@ -185,9 +188,26 @@ local MAX_MESSAGE_QUEUE = 1000 -- Max messages saved in a profile that were sent
 -- local Util = require(game.ReplicatedStorage.Shared.Util)
 -- local Signal = Util.Signal
 
-local Signal do
+type Listener = (...any) -> ()
+type SignalConnection = {
+	listener: Listener,
+	signal: SignalState,
+	next: SignalConnection?,
+	is_connected: boolean,
+	read Disconnect: (SignalConnection) -> (),
+}
+type SignalState = {
+	head: SignalConnection?,
+	listener_count: number,
+	read Connect: (SignalState, Listener) -> SignalConnection,
+	read Fire: (SignalState, ...any) -> (),
+	read GetListenerCount: (SignalState) -> number,
+	read Wait: (SignalState) -> ...any,
+}
 
-	local FreeRunnerThread
+local Signal: {read New: () -> SignalState} do
+
+	local FreeRunnerThread: thread?
 
 	--[[
 		Yield-safe coroutine reusing by stravant;
@@ -196,7 +216,7 @@ local Signal do
 		https://gist.github.com/stravant/b75a322e0919d60dde8a0316d1f09d2f
 	--]]
 
-	local function AcquireRunnerThreadAndCallEventHandler(fn, ...)
+	local function AcquireRunnerThreadAndCallEventHandler(fn: Listener, ...: any)
 		local acquired_runner_thread = FreeRunnerThread
 		FreeRunnerThread = nil
 		fn(...)
@@ -216,7 +236,7 @@ local Signal do
 	local SignalClass = {}
 	SignalClass.__index = SignalClass
 
-	function Connection:Disconnect()
+	function Connection.Disconnect(self: SignalConnection)
 
 		if self.is_connected == false then
 			return
@@ -240,10 +260,10 @@ local Signal do
 
 	end
 
-	function SignalClass.New()
+	function SignalClass.New(): SignalState
 
 		local self = {
-			head = nil,
+			head = nil :: SignalConnection?,
 			listener_count = 0,
 		}
 		setmetatable(self, SignalClass)
@@ -252,7 +272,7 @@ local Signal do
 
 	end
 
-	function SignalClass:Connect(listener: (...any) -> ())
+	function SignalClass.Connect(self: SignalState, listener: Listener): SignalConnection
 
 		if type(listener) ~= "function" then
 			error(`[{script.Name}]: \"listener\" must be a function; Received {typeof(listener)}`)
@@ -273,27 +293,29 @@ local Signal do
 
 	end
 
-	function SignalClass:GetListenerCount(): number
+	function SignalClass.GetListenerCount(self: SignalState): number
 		return self.listener_count
 	end
 
-	function SignalClass:Fire(...)
+	function SignalClass.Fire(self: SignalState, ...: any)
 		local item = self.head
 		while item ~= nil do
 			if item.is_connected == true then
-				if not FreeRunnerThread or coroutine.status(FreeRunnerThread) ~= "suspended" then
-					FreeRunnerThread = coroutine.create(RunEventHandlerInFreeThread)
-					coroutine.resume(FreeRunnerThread)
+				local runner = FreeRunnerThread
+				if not runner or coroutine.status(runner) ~= "suspended" then
+					runner = coroutine.create(RunEventHandlerInFreeThread)
+					FreeRunnerThread = runner
+					coroutine.resume(runner)
 				end
-				task.spawn(FreeRunnerThread, item.listener, ...)
+				task.spawn(runner :: thread, item.listener, ...)
 			end
 			item = item.next
 		end
 	end
 
-	function SignalClass:Wait()
+	function SignalClass.Wait(self: SignalState)
 		local co = coroutine.running()
-		local connection
+		local connection: SignalConnection
 		connection = self:Connect(function(...)
 			connection:Disconnect()
 			task.spawn(co, ...)
@@ -309,9 +331,99 @@ end
 
 ----- Private -----
 
-local ActiveSessionCheck = {} -- {[session_token] = profile, ...}
-local AutoSaveList = {} -- {profile, ...} -- Loaded profile table which will be circularly auto-saved
-local IssueQueue = {} -- {issue_time, ...}
+-- User data may be a dictionary or an array. Legacy messages and session
+-- tags use positional fields of different types.
+type DataTable = {[string | number]: any}
+type SessionTag = {number | string}
+type Message = {any}
+type MessageHandler = (DataTable, () -> ()) -> ()
+type LastSaveReason = "Manual" | "External" | "Shutdown"
+type StartParams = {Steal: boolean?, Cancel: (() -> boolean)?}
+type MockEntry = {
+	Data: DataTable?,
+	CreatedTime: number,
+	UpdatedTime: number,
+	VersionId: number,
+	UserIds: {number},
+	MetaData: DataTable,
+}
+type MockStoreData = {[string]: {[string]: MockEntry}}
+type MockKeyInfo = {
+	CreatedTime: number,
+	UpdatedTime: number,
+	Version: string,
+	GetMetadata: () -> DataTable,
+	GetUserIds: () -> {number},
+}
+type KeyInfo = DataStoreKeyInfo | MockKeyInfo
+type UpdateHandlers = {
+	ExistingProfileHandle: ((DataTable) -> ())?,
+	MissingProfileHandle: ((DataTable) -> ())?,
+	EditProfile: ((DataTable) -> ())?,
+}
+type Store = {
+	Name: string,
+	template: DataTable,
+	data_store: DataStore?,
+	is_ready: boolean,
+	read IsClosing: boolean,
+	read StartSessionAsync: (Store, string, StartParams?) -> LiveProfile?,
+	read MessageAsync: (Store, string, DataTable) -> boolean,
+	read GetAsync: (Store, string, string?) -> LiveProfile?,
+	read RemoveAsync: (Store, string) -> boolean,
+	read VersionQuery: (Store, string, Enum.SortDirection?, DateTime | number | nil, DateTime | number | nil) -> Query,
+}
+type ProfileFields = {
+	Session: {PlaceId: number, JobId: string}?,
+	Data: DataTable,
+	LastSavedData: DataTable,
+	FirstSessionTime: number,
+	SessionLoadCount: number,
+	RobloxMetaData: DataTable,
+	UserIds: {number},
+	KeyInfo: KeyInfo,
+	OnAfterSave: SignalState,
+	OnSave: SignalState,
+	OnLastSave: SignalState,
+	OnSessionEnd: SignalState,
+	ProfileStore: Store,
+	Key: string,
+	load_timestamp: number,
+	last_save: number,
+	is_mock: boolean,
+	session_token: string,
+	session_id: string?,
+	load_index: number,
+	locked_global_updates: {[number]: boolean},
+	received_global_updates: {[number]: boolean},
+	message_handlers: {MessageHandler},
+	global_updates: {Message},
+	is_ending: boolean?,
+	view_mode: boolean?,
+	roblox_message_subscription: RBXScriptConnection?,
+}
+type LiveProfile = ProfileFields & {
+	read IsActive: (LiveProfile) -> boolean,
+	read Save: (LiveProfile) -> (),
+}
+type Query = {
+	profile_store: Store,
+	profile_key: string,
+	sort_direction: Enum.SortDirection?,
+	min_date: number?,
+	max_date: number?,
+	query_pages: DataStoreVersionPages?,
+	query_index: number,
+	query_failure: boolean,
+	is_query_yielded: boolean,
+	query_queue: {() -> ()},
+	is_mock: boolean,
+	read NextAsync: (Query) -> LiveProfile?,
+}
+
+local ActiveSessionCheck: {[string]: LiveProfile} = {} -- {[session_token] = profile, ...}
+local AutoSaveList: {LiveProfile} = {} -- {profile, ...} -- Loaded profile table which will be circularly auto-saved
+local IssueQueue: {number} = {} -- {issue_time, ...}
 
 local DataStoreService = game:GetService("DataStoreService")
 local MessagingService = game:GetService("MessagingService")
@@ -334,14 +446,14 @@ local CriticalStateStart = 0 -- os.clock()
 local IsStudio = RunService:IsStudio()
 local DataStoreState: "NotReady" | "NoInternet" | "NoAccess" | "Access" = "NotReady"
 
-local MockStore = {}
-local UserMockStore = {}
+local MockStore: MockStoreData = {}
+local UserMockStore: MockStoreData = {}
 local MockFlag = false
 
 local OnError = Signal.New() -- (message, store_name, profile_key)
 local OnOverwrite = Signal.New() -- (store_name, profile_key)
 
-local UpdateQueue = { -- For stability sake, we won't do UpdateAsync calls for the same key until all previous calls finish
+local UpdateQueue: {[string]: {thread}} = { -- For stability sake, we won't do UpdateAsync calls for the same key until all previous calls finish
 	--[[
 		[session_token] = {
 			coroutine, ...
@@ -350,12 +462,13 @@ local UpdateQueue = { -- For stability sake, we won't do UpdateAsync calls for t
 	--]]
 }
 
-local LoadJobs = {} -- {[session_token] = {load_id, {loaded_data, key_info} or nil}, ...}
-local LatestStart = setmetatable({}, {__mode = "v"}) -- {[session_token] = marker, ...} Newest StartSessionAsync call for every profile
+type LoadJob = {id: number, done: boolean, data: DataTable?, key_info: KeyInfo?}
+local LoadJobs: {[string]: LoadJob} = {}
+local LatestStart: {[string]: {}} = setmetatable({}, {__mode = "v"}) -- {[session_token] = marker, ...} Newest StartSessionAsync call for every profile
 
-local PendingLastSaves = {} -- {[session_token] = profile, ...} Ended profiles with a last save that hasn't succeeded yet
+local PendingLastSaves: {[string]: LiveProfile} = {} -- {[session_token] = profile, ...} Ended profiles with a last save that hasn't succeeded yet
 
-local function WaitInUpdateQueue(session_token) --> next_in_queue()
+local function WaitInUpdateQueue(session_token: string) --> next_in_queue()
 
 	local is_first = false
 
@@ -385,7 +498,7 @@ local function WaitInUpdateQueue(session_token) --> next_in_queue()
 
 end
 
-local function SessionToken(store_name, profile_key, is_mock)
+local function SessionToken(store_name: string, profile_key: string, is_mock: boolean)
 
 	local session_token = "L_" -- Live
 
@@ -401,14 +514,15 @@ local function SessionToken(store_name, profile_key, is_mock)
 
 end
 
-local function CopyBuffer(source)
+local function CopyBuffer(source: buffer)
 	local copy = buffer.create(buffer.len(source))
 	buffer.copy(copy, 0, source)
 	return copy
 end
 
-local function DeepCopyTable(t)
-	local copy
+@native
+local function DeepCopyTable<K, V>(t: {[K]: V}): {[K]: V}
+	local copy: {[K]: V}
 	if getmetatable(t) == nil then
 		copy = table.clone(t)
 	else -- (table.clone would keep the metatable)
@@ -420,15 +534,16 @@ local function DeepCopyTable(t)
 	for key, value in pairs(copy) do
 		local kind = type(value)
 		if kind == "table" then
-			copy[key] = DeepCopyTable(value)
+			copy[key] = DeepCopyTable(value :: DataTable) :: V
 		elseif kind == "buffer" then
-			copy[key] = CopyBuffer(value)
+			copy[key] = CopyBuffer(value) :: V
 		end
 	end
 	return copy
 end
 
-local function ReconcileTable(target, template)
+@native
+local function ReconcileTable(target: DataTable, template: DataTable)
 	for k, v in pairs(template) do
 		if type(k) == "string" then -- Only string keys will be reconciled
 			if target[k] == nil then
@@ -446,18 +561,18 @@ local function ReconcileTable(target, template)
 	end
 end
 
-local function RegisterError(error_message, store_name, profile_key) -- Called when a DataStore API call errors
+local function RegisterError(error_message: unknown, store_name: string, profile_key: string) -- Called when a DataStore API call errors
 	warn(`[{script.Name}]: DataStore API error (STORE:{store_name}; KEY:{profile_key}) - {tostring(error_message)}`)
 	table.insert(IssueQueue, os.clock()) -- Adding issue time to queue
 	OnError:Fire(tostring(error_message), store_name, profile_key)
 end
 
-local function RegisterOverwrite(store_name, profile_key) -- Called when a corrupted profile is loaded
+local function RegisterOverwrite(store_name: string, profile_key: string) -- Called when a corrupted profile is loaded
 	warn(`[{script.Name}]: Invalid profile was overwritten (STORE:{store_name}; KEY:{profile_key})`)
 	OnOverwrite:Fire(store_name, profile_key)
 end
 
-local function NewMockDataStoreKeyInfo(params)
+local function NewMockDataStoreKeyInfo(params: MockEntry): MockKeyInfo
 
 	local version_id_string = tostring(params.VersionId or 0)
 	local meta_data = params.MetaData or {}
@@ -481,7 +596,10 @@ local function NewMockDataStoreKeyInfo(params)
 
 end
 
-local function MockUpdateAsync(mock_data_store, profile_store_name, key, transform_function, is_get_call) --> loaded_data, key_info
+local function MockUpdateAsync(
+	mock_data_store: MockStoreData, profile_store_name: string, key: string,
+	transform_function: (DataTable?, KeyInfo?) -> (DataTable?, {number}?, DataTable?), is_get_call: boolean?
+): (DataTable?, MockKeyInfo?)
 
 	local profile_store = mock_data_store[profile_store_name]
 
@@ -491,14 +609,14 @@ local function MockUpdateAsync(mock_data_store, profile_store_name, key, transfo
 	end
 
 	local epoch_time = os.time() * 1000
-	local mock_entry = profile_store[key]
+	local mock_entry: MockEntry? = profile_store[key]
 	local mock_entry_was_nil = false
 
 	if mock_entry == nil then
 		mock_entry_was_nil = true
 		if is_get_call ~= true then
 			mock_entry = {
-				Data = nil,
+				Data = nil :: DataTable?,
 				CreatedTime = epoch_time,
 				UpdatedTime = epoch_time,
 				VersionId = 0,
@@ -509,12 +627,12 @@ local function MockUpdateAsync(mock_data_store, profile_store_name, key, transfo
 		end
 	end
 
-	local mock_key_info = mock_entry_was_nil == false and NewMockDataStoreKeyInfo(mock_entry) or nil
+	local mock_key_info = mock_entry_was_nil == false and mock_entry and NewMockDataStoreKeyInfo(mock_entry) or nil
 
 	local transform, user_ids, roblox_meta_data = transform_function(mock_entry and mock_entry.Data, mock_key_info)
 
 	if transform == nil then
-		return nil
+		return nil, nil
 	else
 		if mock_entry ~= nil and is_get_call ~= true then
 			mock_entry.Data = DeepCopyTable(transform)
@@ -529,26 +647,30 @@ local function MockUpdateAsync(mock_data_store, profile_store_name, key, transfo
 
 end
 
-local function UpdateAsync(profile_store, profile_key, transform_params, is_user_mock, is_get_call, version) --> loaded_data, key_info
+local function UpdateAsync(
+	profile_store: Store, profile_key: string, transform_params: UpdateHandlers,
+	is_user_mock: boolean, is_get_call: boolean?, version: string?
+): (DataTable?, KeyInfo?)
 	--transform_params = {
 	--	ExistingProfileHandle = function(latest_data),
 	--	MissingProfileHandle = function(latest_data),
 	--	EditProfile = function(latest_data),
 	--}
 
-	local loaded_data, key_info
+	local loaded_data: DataTable?, key_info: KeyInfo?
 	
-	local next_in_queue -- (A specific version never changes, so reading it doesn't have to wait for other calls)
+	-- A specific version never changes, so reading it doesn't have to wait for other calls.
+	local next_in_queue: (() -> ())?
 	if version == nil then
 		next_in_queue = WaitInUpdateQueue(SessionToken(profile_store.Name, profile_key, is_user_mock))
 	end
 
 	local success, error_message = pcall(function()
-		local transform_function = function(latest_data)
+		local transform_function = function(latest_data: DataTable?): (DataTable, {number}?, DataTable?)
 
 			local missing_profile = false
 			local overwritten = false
-			local global_updates = {0, {}}
+			local global_updates: {any} = {0, {}}
 
 			if latest_data == nil then
 
@@ -566,7 +688,7 @@ local function UpdateAsync(profile_store, profile_key, transform_params, is_user
 					-- Regular profile structure detected:
 
 					latest_data.WasOverwritten = false -- Must be set to false if set previously
-					global_updates = latest_data.GlobalUpdates
+					global_updates = latest_data.GlobalUpdates :: {any}
 
 					if transform_params.ExistingProfileHandle ~= nil then
 						transform_params.ExistingProfileHandle(latest_data)
@@ -577,7 +699,7 @@ local function UpdateAsync(profile_store, profile_key, transform_params, is_user
 					-- Regular structure not detected, but GlobalUpdate data exists:
 
 					latest_data.WasOverwritten = false -- Must be set to false if set previously
-					global_updates = latest_data.GlobalUpdates
+					global_updates = latest_data.GlobalUpdates :: {any}
 					missing_profile = true
 
 				else
@@ -601,17 +723,19 @@ local function UpdateAsync(profile_store, profile_key, transform_params, is_user
 				end
 			end
 
+			-- The missing-profile branch above always creates a record.
+			local record = latest_data :: DataTable
 			-- Editing profile:
 			if transform_params.EditProfile ~= nil then
-				transform_params.EditProfile(latest_data)
+				transform_params.EditProfile(record)
 			end
 
 			-- Invalid data handling (Silently override with empty profile)
 			if overwritten == true then
-				latest_data.WasOverwritten = true -- Temporary tag that will be removed on first save
+				record.WasOverwritten = true -- Temporary tag that will be removed on first save
 			end
 
-			return latest_data, latest_data.UserIds, latest_data.RobloxMetaData
+			return record, record.UserIds, record.RobloxMetaData
 		end
 
 		if is_user_mock == true then -- Used when the profile is accessed through ProfileStore.Mock
@@ -626,12 +750,13 @@ local function UpdateAsync(profile_store, profile_key, transform_params, is_user
 
 		else
 
+			local data_store = profile_store.data_store :: DataStore
 			if is_get_call == true then
 
 				if version ~= nil then
 
 					local success, error_message = pcall(function()
-						loaded_data, key_info = profile_store.data_store:GetVersionAsync(profile_key, version)
+						loaded_data, key_info = data_store:GetVersionAsync(profile_key, version :: string)
 					end)
 
 					if success == false and type(error_message) == "string" and string.find(error_message, "not valid") ~= nil then
@@ -640,7 +765,7 @@ local function UpdateAsync(profile_store, profile_key, transform_params, is_user
 
 				else
 
-					loaded_data, key_info = profile_store.data_store:GetAsync(profile_key)
+					loaded_data, key_info = data_store:GetAsync(profile_key)
 
 				end
 
@@ -648,7 +773,7 @@ local function UpdateAsync(profile_store, profile_key, transform_params, is_user
 
 			else
 
-				loaded_data, key_info = profile_store.data_store:UpdateAsync(profile_key, transform_function)
+				loaded_data, key_info = data_store:UpdateAsync(profile_key, transform_function)
 
 			end
 
@@ -678,12 +803,12 @@ local function UpdateAsync(profile_store, profile_key, transform_params, is_user
 			profile_key
 		)
 		-- Return nothing:
-		return nil
+		return nil, nil
 	end
 
 end
 
-local function IsThisSession(session_tag)
+local function IsThisSession(session_tag: SessionTag)
 	return session_tag[1] == PlaceId and session_tag[2] == JobId
 end
 
@@ -693,13 +818,13 @@ local function ReadMockFlag(): boolean
 	return is_mock
 end
 
-local function WaitForStoreReady(profile_store)
+local function WaitForStoreReady(profile_store: Store)
 	while profile_store.is_ready == false do
 		task.wait()
 	end
 end
 
-local function WaitBackoff(profile_store, seconds) --> exp_backoff -- Next wait time; Stops waiting when the server starts closing
+local function WaitBackoff(profile_store: Store, seconds: number) --> exp_backoff -- Next wait time; Stops waiting when the server starts closing
 	local was_closing = profile_store.IsClosing
 	local wait_until = os.clock() + seconds
 	repeat task.wait() until os.clock() >= wait_until or profile_store.IsClosing ~= was_closing
@@ -709,7 +834,7 @@ local function WaitBackoff(profile_store, seconds) --> exp_backoff -- Next wait 
 	return math.min(if was_closing == true then 8 else 20, seconds * 2)
 end
 
-local function AddProfileToAutoSave(profile)
+local function AddProfileToAutoSave(profile: LiveProfile)
 
 	ActiveSessionCheck[profile.session_token] = profile
 
@@ -726,7 +851,7 @@ local function AddProfileToAutoSave(profile)
 
 end
 
-local function RemoveProfileFromAutoSave(profile)
+local function RemoveProfileFromAutoSave(profile: LiveProfile)
 
 	ActiveSessionCheck[profile.session_token] = nil
 
@@ -744,9 +869,10 @@ local function RemoveProfileFromAutoSave(profile)
 
 end
 
-local function SaveProfileAsync(profile, is_ending_session, is_overwriting, last_save_reason)
+local function SaveProfileAsync(profile: LiveProfile, is_ending_session: boolean?, is_overwriting: boolean?, last_save_reason: LastSaveReason?)
 
-	if type(profile.Data) ~= "table" then
+	local data: unknown = profile.Data
+	if type(data) ~= "table" then
 		error(`[{script.Name}]: Developer code likely set "Profile.Data" to a non-table value! (STORE:{profile.ProfileStore.Name}; KEY:{profile.Key})`)
 	end
 
@@ -787,7 +913,7 @@ local function SaveProfileAsync(profile, is_ending_session, is_overwriting, last
 			repeat_save_flag = false
 		end
 
-		local loaded_data, key_info = UpdateAsync(
+		local loaded_data: DataTable?, key_info: KeyInfo? = UpdateAsync(
 			profile.ProfileStore,
 			profile.Key,
 			{
@@ -919,20 +1045,23 @@ local function SaveProfileAsync(profile, is_ending_session, is_overwriting, last
 			local received_updates = profile.received_global_updates -- [index] = true, ...
 			local active_updates = loaded_data.GlobalUpdates[2]
 
-			local new_updates = {} -- {}, ...
-			local still_pending = {} -- [index] = true, ...
+			-- Most saves have no messages. Allocate each list only if it is used.
+			local new_updates: {Message}?
+			local still_pending: {[number]: boolean}?
 
 			for _, update in ipairs(active_updates) do
 				if locked_updates[update[1]] == true then
+					still_pending = still_pending or {}
 					still_pending[update[1]] = true
 				elseif received_updates[update[1]] ~= true then
 					received_updates[update[1]] = true
+					new_updates = new_updates or {}
 					table.insert(new_updates, update)
 				end
 			end
 
 			for index in pairs(locked_updates) do
-				if still_pending[index] ~= true then
+				if still_pending == nil or still_pending[index] ~= true then
 					locked_updates[index] = nil
 				end
 			end
@@ -944,7 +1073,7 @@ local function SaveProfileAsync(profile, is_ending_session, is_overwriting, last
 			profile.global_updates = loaded_data.GlobalUpdates and loaded_data.GlobalUpdates[2] or {}
 
 			if session_owns_profile == true then
-				if is_active == true and is_ending_session ~= true then
+				if is_active == true and is_ending_session ~= true and new_updates ~= nil then
 
 					-- Processing new global updates (messages):
 
@@ -1112,19 +1241,19 @@ export type ProfileStoreModule = {
 local Profile = {}
 Profile.__index = Profile
 
-function Profile.New(raw_data, key_info, profile_store, key, is_mock, session_token)
+function Profile.New(raw_data: DataTable, key_info: KeyInfo, profile_store: Store, key: string, is_mock: boolean, session_token: string?): LiveProfile
 
-	local data = raw_data.Data or {}
-	local session = raw_data.MetaData and raw_data.MetaData.ActiveSession or nil
+	local data: DataTable = raw_data.Data or {}
+	local session: {any}? = raw_data.MetaData and raw_data.MetaData.ActiveSession or nil
 
-	local global_updates = raw_data.GlobalUpdates and raw_data.GlobalUpdates[2] or {}
-	local received_global_updates = {}
+	local global_updates: {Message} = raw_data.GlobalUpdates and raw_data.GlobalUpdates[2] or {}
+	local received_global_updates: {[number]: boolean} = {}
 
 	for _, update in ipairs(global_updates) do
 		received_global_updates[update[1]] = true
 	end
 
-	local self = {
+	local self: ProfileFields = {
 
 		Data = data,
 		LastSavedData = DeepCopyTable(data),
@@ -1157,27 +1286,25 @@ function Profile.New(raw_data, key_info, profile_store, key, is_mock, session_to
 		global_updates = global_updates,
 
 	}
-	setmetatable(self, Profile)
-
-	return self
+	return setmetatable(self, Profile)
 
 end
 
-function Profile:IsActive()
+function Profile.IsActive(self: LiveProfile)
 	return ActiveSessionCheck[self.session_token] == self
 end
 
-function Profile:Reconcile()
+function Profile.Reconcile(self: LiveProfile)
 	ReconcileTable(self.Data, self.ProfileStore.template)
 end
 
-function Profile:EndSession()
+function Profile.EndSession(self: LiveProfile)
 	if self:IsActive() == true then
 		task.spawn(SaveProfileAsync, self, true, nil, "Manual") -- Call save function in a new thread with release_from_session = true
 	end
 end
 
-function Profile:AddUserId(user_id) -- Associates user_id with profile (GDPR compliance)
+function Profile.AddUserId(self: LiveProfile, user_id: number) -- Associates user_id with profile (GDPR compliance)
 
 	if type(user_id) ~= "number" or user_id % 1 ~= 0 then
 		warn(`[{script.Name}]: Invalid UserId argument for :AddUserId() ({tostring(user_id)}); Traceback:\n` .. debug.traceback())
@@ -1194,7 +1321,7 @@ function Profile:AddUserId(user_id) -- Associates user_id with profile (GDPR com
 
 end
 
-function Profile:RemoveUserId(user_id) -- Removes user_id association with profile (safe function)
+function Profile.RemoveUserId(self: LiveProfile, user_id: number) -- Removes user_id association with profile (safe function)
 
 	if type(user_id) ~= "number" or user_id % 1 ~= 0 then
 		warn(`[{script.Name}]: Invalid UserId argument for :RemoveUserId() ({tostring(user_id)}); Traceback:\n` .. debug.traceback())
@@ -1209,7 +1336,7 @@ function Profile:RemoveUserId(user_id) -- Removes user_id association with profi
 
 end
 
-function Profile:SetAsync() -- Saves the profile to the DataStore and removes the session lock
+function Profile.SetAsync(self: LiveProfile) -- Saves the profile to the DataStore and removes the session lock
 
 	if self.view_mode ~= true then
 		error(`[{script.Name}]: :SetAsync() can only be used in view mode`)
@@ -1219,7 +1346,7 @@ function Profile:SetAsync() -- Saves the profile to the DataStore and removes th
 
 end
 
-function Profile:MessageHandler(fn)
+function Profile.MessageHandler(self: LiveProfile, fn: MessageHandler)
 
 	if type(fn) ~= "function" then
 		error(`[{script.Name}]: fn argument is not a function`)
@@ -1253,7 +1380,7 @@ function Profile:MessageHandler(fn)
 
 end
 
-function Profile:Save()
+function Profile.Save(self: LiveProfile)
 	
 	if self.view_mode == true then
 		error(`[{script.Name}]: Can't save profile in view mode; Should you be calling :SetAsync() instead?`)
@@ -1270,11 +1397,11 @@ function Profile:Save()
 	AddProfileToAutoSave(self)
 	
 	-- Perform save in new thread:
-	task.spawn(SaveProfileAsync, self)
+	task.spawn(SaveProfileAsync, self, nil, nil, nil)
 
 end
 
-local ProfileStore: ProfileStoreModule = {
+local ProfileStore = {
 
 	IsClosing = false,
 	IsCriticalState = false,
@@ -1286,7 +1413,7 @@ local ProfileStore: ProfileStoreModule = {
 }
 ProfileStore.__index = ProfileStore
 
-function ProfileStore.SetConstant(name, value)
+function ProfileStore.SetConstant(name: ConstantName, value: number)
 
 	if type(value) ~= "number" then
 		error(`[{script.Name}]: Invalid value type`)
@@ -1330,7 +1457,7 @@ function ProfileStore.Test()
 	}
 end
 
-function ProfileStore.New(store_name, template)
+function ProfileStore.New(store_name: string, template: DataTable?)
 
 	template = template or {}
 
@@ -1346,8 +1473,8 @@ function ProfileStore.New(store_name, template)
 		error(`[{script.Name}]: Invalid template argument`)
 	end
 
-	local self
-	self = {
+	local self: Store
+	self = setmetatable({
 
 		Mock = {
 
@@ -1378,11 +1505,10 @@ function ProfileStore.New(store_name, template)
 		Name = store_name,
 
 		template = template,
-		data_store = nil,
+		data_store = nil :: DataStore?,
 		is_ready = true,
 
-	}
-	setmetatable(self, ProfileStore)
+	}, ProfileStore)
 
 	local options = Instance.new("DataStoreOptions")
 	options:SetExperimentalFeatures({v2 = true})
@@ -1415,11 +1541,11 @@ function ProfileStore.New(store_name, template)
 
 end
 
-local function RobloxMessageSubscription(profile, unique_session_id)
+local function RobloxMessageSubscription(profile: LiveProfile, unique_session_id: string)
 
 	local last_roblox_message = -math.huge
 	
-	local function on_message(message)
+	local function on_message(message: {Data: DataTable})
 		if type(message.Data) == "table" and message.Data.LoadCount == profile.SessionLoadCount then
 			-- High reaction rate, based on numPlayers × 10 DataStore budget as of writing
 			if message.Data.EndSession == true or os.clock() - last_roblox_message > 6 then
@@ -1435,7 +1561,7 @@ local function RobloxMessageSubscription(profile, unique_session_id)
 		end
 	end
 
-	local roblox_message_subscription
+	local roblox_message_subscription: RBXScriptConnection
 
 	while true do
 		local success, result = pcall(function()
@@ -1459,7 +1585,12 @@ local function RobloxMessageSubscription(profile, unique_session_id)
 
 end
 
-function ProfileStore:StartSessionAsync(profile_key, params)
+-- Shutdown can start during any yield, even inside a loop that checked this flag.
+local function IsClosing(): boolean
+	return ProfileStore.IsClosing
+end
+
+function ProfileStore.StartSessionAsync(self: Store, profile_key: string, params: StartParams?): LiveProfile?
 
 	local is_mock = ReadMockFlag()
 
@@ -1475,9 +1606,9 @@ function ProfileStore:StartSessionAsync(profile_key, params)
 		error(`[{script.Name}]: Invalid params`)
 	end
 	
-	params = params or {}
+	local options: StartParams = params or {}
 
-	if ProfileStore.IsClosing == true then
+	if IsClosing() == true then
 		return nil
 	end
 	
@@ -1493,17 +1624,17 @@ function ProfileStore:StartSessionAsync(profile_key, params)
 	
 	local is_user_cancel = false
 	
-	local function cancel_condition()
+	local function cancel_condition(): boolean
 		if is_user_cancel == false then
-			if params.Cancel ~= nil then
-				is_user_cancel = params.Cancel() == true
+			if options.Cancel ~= nil then
+				is_user_cancel = options.Cancel() == true
 			end
 			return is_user_cancel
 		end
 		return true
 	end
 	
-	local user_steal = params.Steal == true
+	local user_steal = options.Steal == true
 
 	local force_load_steps = 0 -- Session conflict handling values
 	local request_force_load = true
@@ -1515,7 +1646,7 @@ function ProfileStore:StartSessionAsync(profile_key, params)
 	local start_marker = {}
 	LatestStart[session_token] = start_marker
 
-	while ProfileStore.IsClosing == false and cancel_condition() == false do
+	while IsClosing() == false and cancel_condition() == false do
 
 		if LatestStart[session_token] ~= start_marker then
 			break -- StartSessionAsync was called again for the same key - the newest call gets the profile
@@ -1540,35 +1671,25 @@ function ProfileStore:StartSessionAsync(profile_key, params)
 		local profile_load_job = LoadJobs[session_token]
 		local is_stolen_job = profile_load_job ~= nil
 
-		local loaded_data, key_info
-		local unique_session_id = HttpService:GenerateGUID(false)
-
 		if profile_load_job ~= nil then
 
-			profile_load_job[1] = load_id -- Steal load job
-			while profile_load_job[2] == nil do -- Wait for job to finish
+			profile_load_job.id = load_id -- Steal load job
+			while not profile_load_job.done do -- Wait for job to finish
 				task.wait()
 			end
-			if profile_load_job[1] == load_id then -- Load job hasn't been double-stolen
-				loaded_data, key_info = table.unpack(profile_load_job[2])
-				LoadJobs[session_token] = nil
-			else
-				ActiveProfileLoadJobs = ActiveProfileLoadJobs - 1
-				return nil
-			end
-
 		else
 
-			profile_load_job = {load_id, nil}
+			local unique_session_id = HttpService:GenerateGUID(false)
+			profile_load_job = {id = load_id, done = false}
 			LoadJobs[session_token] = profile_load_job
 
-			profile_load_job[2] = table.pack(UpdateAsync(
+			profile_load_job.data, profile_load_job.key_info = UpdateAsync(
 				self,
 				profile_key,
 				{
 					ExistingProfileHandle = function(latest_data)
 
-						if ProfileStore.IsClosing == true or cancel_condition() == true then
+						if IsClosing() == true or cancel_condition() == true then
 							return
 						end
 
@@ -1605,7 +1726,7 @@ function ProfileStore:StartSessionAsync(profile_key, params)
 					end,
 					MissingProfileHandle = function(latest_data)
 						
-						local is_cancel = ProfileStore.IsClosing == true or cancel_condition() == true
+						local is_cancel = IsClosing() == true or cancel_condition() == true
 
 						latest_data.Data = DeepCopyTable(self.template)
 						latest_data.MetaData = {
@@ -1619,7 +1740,7 @@ function ProfileStore:StartSessionAsync(profile_key, params)
 					end,
 					EditProfile = function(latest_data)
 
-						if ProfileStore.IsClosing == true or cancel_condition() == true then
+						if IsClosing() == true or cancel_condition() == true then
 							return
 						end
 
@@ -1632,15 +1753,17 @@ function ProfileStore:StartSessionAsync(profile_key, params)
 					end,
 				},
 				is_mock
-				))
-			if profile_load_job[1] == load_id then -- Load job hasn't been stolen
-				loaded_data, key_info = table.unpack(profile_load_job[2])
-				LoadJobs[session_token] = nil
-			else
-				ActiveProfileLoadJobs = ActiveProfileLoadJobs - 1
-				return nil -- Load job stolen
-			end
+			)
+			profile_load_job.done = true
 		end
+
+		-- Only the newest caller consumes the result, including a failed request.
+		if profile_load_job.id ~= load_id then
+			ActiveProfileLoadJobs -= 1
+			return nil
+		end
+		local loaded_data, key_info = profile_load_job.data, profile_load_job.key_info
+		LoadJobs[session_token] = nil
 
 		-- Handle load_data:
 
@@ -1662,10 +1785,11 @@ function ProfileStore:StartSessionAsync(profile_key, params)
 						
 					end
 
-					if ProfileStore.IsClosing == true or cancel_condition() == true then
+					if IsClosing() == true or cancel_condition() == true then
 						-- The server has initiated a shutdown by the time this profile was loaded
 						SaveProfileAsync(profile, true) -- Release profile and yield until the DataStore call is finished
-						profile = nil -- Don't return the profile object
+						ActiveProfileLoadJobs -= 1
+						return nil
 					end
 
 					ActiveProfileLoadJobs = ActiveProfileLoadJobs - 1
@@ -1673,7 +1797,7 @@ function ProfileStore:StartSessionAsync(profile_key, params)
 
 				else
 					
-					if ProfileStore.IsClosing == true or cancel_condition() == true then
+					if IsClosing() == true or cancel_condition() == true then
 						ActiveProfileLoadJobs = ActiveProfileLoadJobs - 1
 						return nil
 					end
@@ -1700,7 +1824,7 @@ function ProfileStore:StartSessionAsync(profile_key, params)
 						
 						-- Attempt to load the profile again after a delay
 						local wait_until = os.clock() + if request_force_load == true then FIRST_LOAD_REPEAT else LOAD_REPEAT_PERIOD
-						repeat task.wait() until os.clock() >= wait_until or ProfileStore.IsClosing == true
+						repeat task.wait() until os.clock() >= wait_until or IsClosing() == true
 
 					else
 						-- Another session tried to load this profile:
@@ -1722,11 +1846,11 @@ function ProfileStore:StartSessionAsync(profile_key, params)
 
 			local default_timeout = false
 
-			if params.Cancel == nil then
+			if options.Cancel == nil then
 				default_timeout = os.clock() - start >= START_SESSION_TIMEOUT
 			end
 			
-			if default_timeout == true or ProfileStore.IsClosing == true or cancel_condition() == true then
+			if default_timeout == true or IsClosing() == true or cancel_condition() == true then
 				ActiveProfileLoadJobs = ActiveProfileLoadJobs - 1
 				return nil
 			end
@@ -1742,7 +1866,7 @@ function ProfileStore:StartSessionAsync(profile_key, params)
 
 end
 
-function ProfileStore:MessageAsync(profile_key, message)
+function ProfileStore.MessageAsync(self: Store, profile_key: string, message: DataTable): boolean
 
 	local is_mock = ReadMockFlag()
 
@@ -1778,7 +1902,7 @@ function ProfileStore:MessageAsync(profile_key, message)
 				MissingProfileHandle = nil,
 				EditProfile = function(latest_data)
 
-					local global_updates = latest_data.GlobalUpdates
+					local global_updates = latest_data.GlobalUpdates :: {any}
 					local update_list = global_updates[2]
 					--{
 					--	update_index,
@@ -1814,7 +1938,7 @@ function ProfileStore:MessageAsync(profile_key, message)
 				
 			else
 				
-				local meta_data = loaded_data.MetaData or {}
+				local meta_data: DataTable = loaded_data.MetaData or {}
 				local active_session = meta_data.ActiveSession
 				local session_load_count = meta_data.SessionLoadCount or 0
 				
@@ -1840,7 +1964,7 @@ function ProfileStore:MessageAsync(profile_key, message)
 
 end
 
-function ProfileStore:GetAsync(profile_key, version)
+function ProfileStore.GetAsync(self: Store, profile_key: string, version: string?): LiveProfile?
 
 	local is_mock = ReadMockFlag()
 
@@ -1868,7 +1992,7 @@ function ProfileStore:GetAsync(profile_key, version)
 
 		-- Load profile:
 
-		local loaded_data, key_info = UpdateAsync(
+		local loaded_data: DataTable?, key_info: KeyInfo? = UpdateAsync(
 			self,
 			profile_key,
 			{
@@ -1918,7 +2042,7 @@ function ProfileStore:GetAsync(profile_key, version)
 
 end
 
-function ProfileStore:RemoveAsync(profile_key)
+function ProfileStore.RemoveAsync(self: Store, profile_key: string): boolean
 
 	local is_mock = ReadMockFlag()
 
@@ -1967,7 +2091,7 @@ function ProfileStore:RemoveAsync(profile_key)
 	else -- Live DataStore
 
 		wipe_status = pcall(function()
-			self.data_store:RemoveAsync(profile_key)
+			(self.data_store :: DataStore):RemoveAsync(profile_key)
 		end)
 
 	end
@@ -1981,7 +2105,7 @@ end
 local ProfileVersionQuery = {}
 ProfileVersionQuery.__index = ProfileVersionQuery
 
-function ProfileVersionQuery.New(profile_store, profile_key, sort_direction, min_date, max_date, is_mock)
+function ProfileVersionQuery.New(profile_store: Store, profile_key: string, sort_direction: Enum.SortDirection?, min_date: number?, max_date: number?, is_mock: boolean): Query
 
 	local self = {
 		profile_store = profile_store,
@@ -1990,7 +2114,7 @@ function ProfileVersionQuery.New(profile_store, profile_key, sort_direction, min
 		min_date = min_date,
 		max_date = max_date,
 
-		query_pages = nil,
+		query_pages = nil :: DataStoreVersionPages?,
 		query_index = 0,
 		query_failure = false,
 
@@ -2005,12 +2129,12 @@ function ProfileVersionQuery.New(profile_store, profile_key, sort_direction, min
 
 end
 
-local function MoveVersionQueryQueue(self) -- Hidden ProfileVersionQuery method
+local function MoveVersionQueryQueue(self: Query) -- Hidden ProfileVersionQuery method
 	while #self.query_queue > 0 do
 
 		local queue_entry = table.remove(self.query_queue, 1)
 
-		task.spawn(queue_entry)
+		task.spawn(queue_entry :: () -> ())
 
 		if self.is_query_yielded == true then
 			break
@@ -2022,7 +2146,7 @@ end
 local VersionQueryNextAsyncStackingFlag = false
 local WarnAboutVersionQueryOnce = false
 
-function ProfileVersionQuery:NextAsync()
+function ProfileVersionQuery.NextAsync(self: Query): LiveProfile?
 
 	local is_stacking = VersionQueryNextAsyncStackingFlag == true
 	VersionQueryNextAsyncStackingFlag = false
@@ -2041,7 +2165,7 @@ function ProfileVersionQuery:NextAsync()
 		return nil -- Silently fail :NextAsync() requests
 	end
 
-	local profile
+	local profile: LiveProfile?
 	local is_finished = false
 
 	local function query_job()
@@ -2064,7 +2188,7 @@ function ProfileVersionQuery:NextAsync()
 			end)
 
 			local list_success, error_message = pcall(function()
-				self.query_pages = self.profile_store.data_store:ListVersionsAsync(
+				self.query_pages = (self.profile_store.data_store :: DataStore):ListVersionsAsync(
 					self.profile_key,
 					self.sort_direction,
 					self.min_date,
@@ -2107,8 +2231,8 @@ function ProfileVersionQuery:NextAsync()
 				is_finished = true
 			end)
 
-			local success, error_message = pcall(function()
-				self.query_pages:AdvanceToNextPageAsync()
+			local success = pcall(function()
+				(self.query_pages :: DataStoreVersionPages):AdvanceToNextPageAsync()
 				self.query_index = 0
 			end)
 
@@ -2149,7 +2273,7 @@ function ProfileVersionQuery:NextAsync()
 
 end
 
-function ProfileStore:VersionQuery(profile_key, sort_direction, min_date, max_date)
+function ProfileStore.VersionQuery(self: Store, profile_key: string, sort_direction: Enum.SortDirection?, min_date: DateTime | number | nil, max_date: DateTime | number | nil): Query
 
 	local is_mock = ReadMockFlag()
 
@@ -2185,13 +2309,14 @@ if IsStudio == true then
 
 	task.spawn(function()
 
-		local new_state = "NoAccess"
+		local new_state: "NoAccess" | "NoInternet" | "Access" = "NoAccess"
 
 		local status, message = pcall(function()
 			-- This will error if current instance has no Studio API access:
 			DataStoreService:GetDataStore("____PS"):SetAsync("____PS", os.time())
 		end)
 
+		message = tostring(message)
 		local no_internet_access = status == false and string.find(message, "ConnectFail", 1, true) ~= nil
 
 		if no_internet_access == true then
@@ -2263,7 +2388,7 @@ RunService.Heartbeat:Connect(function()
 			end
 			-- Perform save call:
 			if profile ~= nil then
-				task.spawn(SaveProfileAsync, profile) -- Auto save profile in new thread
+				task.spawn(SaveProfileAsync, profile, nil, nil, nil) -- Auto save profile in new thread
 			end
 		end
 	end
@@ -2329,10 +2454,7 @@ task.spawn(function()
 		-- (Clone AutoSaveList to a new table because AutoSaveList changes when profiles are released)
 
 		local on_close_save_job_count = 0
-		local active_profiles = {}
-		for index, profile in ipairs(AutoSaveList) do
-			active_profiles[index] = profile
-		end
+		local active_profiles = table.clone(AutoSaveList)
 
 		-- Release the profiles; Releasing profiles can trigger listeners that release other profiles, so check active state:
 		for _, profile in ipairs(active_profiles) do
@@ -2359,4 +2481,4 @@ task.spawn(function()
 
 end)
 
-return ProfileStore
+return ProfileStore :: ProfileStoreModule

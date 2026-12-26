@@ -1,5 +1,5 @@
 {
-	"passed": 169,
+	"passed": 170,
 	"failed": 0,
 	"known_failures": 0,
 	"tests": [
@@ -43,6 +43,7 @@
 		{"id": "session/already-loaded-errors", "status": "pass"},
 		{"id": "session/reload-after-end", "status": "pass"},
 		{"id": "session/concurrent-starts-last-wins", "status": "pass"},
+		{"id": "session/shared-load-failure-retries-for-newest-caller", "status": "pass"},
 		{"id": "session/cancel", "status": "pass"},
 		{"id": "session/reconcile", "status": "pass"},
 		{"id": "session/user-ids", "status": "pass"},

@@ -1,4 +1,5 @@
---!nocheck
+--!strict
+--!optimize 2
 -- lihfolk-ignore-file: datastore-no-pcall, datastore-setasync-player
 -- (the calls go to the fake cloud, and an unexpected error must fail the test)
 -- ProfileStore spec. Run from the repo root: `lune run test/spec` (optional arg: id filter).
@@ -14,17 +15,16 @@ local task, S = H.task, H.scheduler
 H.options.maxSteps = 100000
 Cloud.loadSources()
 
-local function test(id, fn)
+local function test(id: string, fn: () -> ())
 	H.test(id, fn)
 end
-local known = H.known
 
-local function world(options)
+local function world(options: Cloud.Options?)
 	local cloud = Cloud.new(options)
 	Cloud.pump(cloud)
 	return cloud
 end
-local function waitUntil(fn, seconds, label)
+local function waitUntil(fn: () -> boolean, seconds: number?, label: string?)
 	local start = S.now
 	while not fn() do
 		if S.now - start > (seconds or 30) then
@@ -34,14 +34,7 @@ local function waitUntil(fn, seconds, label)
 	end
 	return S.now - start
 end
-local function count(t)
-	local n = 0
-	for _ in t do
-		n += 1
-	end
-	return n
-end
-local function idle(server)
+local function idle(server: {read module: {[string]: any}})
 	local state = server.module.Test()
 	return next(state.ActiveSessionCheck) == nil
 		and #state.AutoSaveList == 0
@@ -211,13 +204,13 @@ test("session/end-saves-and-releases", function()
 		table.insert(log, "save")
 		p.Data.Coins += 1
 	end)
-	p.OnLastSave:Connect(function(reason)
+	p.OnLastSave:Connect(function(reason: string)
 		table.insert(log, "last:" .. reason)
 	end)
 	p.OnSessionEnd:Connect(function()
 		table.insert(log, "end")
 	end)
-	p.OnAfterSave:Connect(function(data)
+	p.OnAfterSave:Connect(function(data: {Coins: number})
 		table.insert(log, "after:" .. data.Coins)
 	end)
 	p:EndSession()
@@ -262,7 +255,7 @@ test("session/concurrent-starts-last-wins", function()
 	local cloud = world()
 	local server = Cloud.server(cloud, "a")
 	local store = server.module.New("s")
-	local results, done = {}, 0
+	local results: {{[string]: any} | false}, done = {}, 0
 	for i = 1, 4 do
 		task.spawn(function()
 			results[i] = store:StartSessionAsync("k") or false
@@ -273,11 +266,52 @@ test("session/concurrent-starts-last-wins", function()
 		return done == 4
 	end)
 	deepEq({ results[1], results[2], results[3] }, { false, false, false })
-	eq(results[4]:IsActive(), true)
+	local winner = assert(results[4])
+	eq(winner:IsActive(), true)
 	eq(cloud.calls.Update, 1)
-	results[4]:EndSession()
+	winner:EndSession()
 	task.wait(1)
 	eq(idle(server), true)
+end)
+
+test("session/shared-load-failure-retries-for-newest-caller", function()
+	local cloud = world()
+	local server = Cloud.server(cloud, "a")
+	local store = server.module.New("s", { Coins = 0 })
+	local initial = store:StartSessionAsync("k")
+	initial.Data.Coins = 42
+	initial:EndSession()
+	waitUntil(function()
+		return idle(server)
+	end)
+
+	local attempts = 0
+	cloud.fail = function(op: string): string?
+		if op == "Update" then
+			attempts += 1
+			if attempts == 1 then
+				return "502"
+			end
+		end
+		return nil
+	end
+	local superseded = 0
+	for _ = 1, 2 do
+		task.spawn(function()
+			eq(store:StartSessionAsync("k"), nil)
+			superseded += 1
+		end)
+	end
+	local winner = store:StartSessionAsync("k")
+	eq(superseded, 2)
+	eq(attempts, 2)
+	eq(winner.Data.Coins, 42)
+	eq(winner:IsActive(), true)
+	eq(#server.module.Test().AutoSaveList, 1)
+	winner:EndSession()
+	waitUntil(function()
+		return idle(server)
+	end)
 end)
 
 test("session/cancel", function()
@@ -532,7 +566,7 @@ test("bug/waiting-start-and-second-start-on-same-server", function()
 	a.module.New("s"):StartSessionAsync("k")
 	a.crash()
 	local store = b.module.New("s")
-	local results, done = {}, 0
+	local results: {{[string]: any} | false}, done = {}, 0
 	for i = 1, 2 do
 		task.spawn(function()
 			results[i] = store:StartSessionAsync("k") or false
@@ -894,11 +928,11 @@ test("close/saves-everything", function()
 	local cloud = world()
 	local server = Cloud.server(cloud, "a")
 	local store = server.module.New("s", { n = 0 })
-	local reasons = {}
+	local reasons: {[string]: number} = {}
 	for i = 1, 30 do
 		local p = store:StartSessionAsync(`k{i}`)
 		p.Data.n = i
-		p.OnLastSave:Connect(function(reason)
+		p.OnLastSave:Connect(function(reason: string)
 			reasons[reason] = (reasons[reason] or 0) + 1
 		end)
 	end
@@ -974,7 +1008,7 @@ end)
 test("bug/two-store-handles-one-session", function()
 	local cloud = world()
 	local a = Cloud.server(cloud, "a")
-	local results, done = {}, 0
+	local results: {{[string]: any} | false}, done = {}, 0
 	for i = 1, 2 do
 		task.spawn(function()
 			results[i] = a.module.New("s"):StartSessionAsync("k") or false
@@ -985,7 +1019,7 @@ test("bug/two-store-handles-one-session", function()
 		return done == 2
 	end)
 	eq(results[1], false)
-	eq(results[2]:IsActive(), true)
+	eq(assert(results[2]):IsActive(), true)
 	eq(#a.module.Test().AutoSaveList, 1)
 end)
 
@@ -1298,12 +1332,12 @@ test("copy/nested-values-stay-isolated-across-sessions-and-snapshots", function(
 	local leaf = table.freeze({ buf = buffer.create(1), n = 1, s = "x", off = false })
 	local template = { deep = setmetatable({ list = table.freeze({ leaf }) }, {}) }
 	local store = Cloud.server(world(), "a").module.New("s", template).Mock
-	local function holds(data, value)
+	local function holds(data, value: number)
 		local copy = data.deep.list[1]
 		eq(buffer.readu8(copy.buf, 0), value)
 		deepEq({ copy.n, copy.s, copy.off }, { 1 + value, "x", false })
 	end
-	local function set(data, value)
+	local function set(data, value: number)
 		local copy = data.deep.list[1]
 		buffer.writeu8(copy.buf, 0, value)
 		copy.n = 1 + value
@@ -1335,12 +1369,12 @@ end)
 test("bug/cancelled-runner-keeps-signals-working", function()
 	local M = Cloud.server(world(), "a").module
 	local store = M.New("s")
-	local p, thread, n = store:StartSessionAsync("k"), nil, 0
+	local p, thread: thread?, n = store:StartSessionAsync("k"), nil, 0
 	p.OnSave:Connect(function()
 		thread = coroutine.running()
 	end)
 	p:Save()
-	task.cancel(thread)
+	task.cancel(assert(thread))
 	p.OnAfterSave:Connect(function()
 		n += 1
 	end)
@@ -1372,9 +1406,9 @@ end)
 
 -- Players hop between three servers. Every session adds 1 to a counter it reads from the
 -- profile, so a lost or doubled save shows up in the total. failRate = 1/n calls fail.
-local function hop(seed, failRate, loseRate)
+local function hop(seed: number, failRate: number?, loseRate: number?)
 	local x = seed * 104729
-	local function rand(n)
+	local function rand(n: number)
 		x = (x * 1103515245 + 12345) % 2147483648
 		return (x // 65536) % n + 1
 	end
@@ -1390,8 +1424,8 @@ local function hop(seed, failRate, loseRate)
 	end
 	local servers = {}
 	for i = 1, 3 do
-		servers[i] = Cloud.server(cloud, `job{i}`)
-		servers[i].store = servers[i].module.New("s", { visits = 0 })
+		local server = Cloud.server(cloud, `job{i}`)
+		servers[i] = { module = server.module, store = server.module.New("s", { visits = 0 }) }
 	end
 	local done = 0
 	for player = 1, 4 do

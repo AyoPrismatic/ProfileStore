@@ -1,3 +1,6 @@
+--!strict
+--!optimize 2
+-- Modified by AyoPrismatic in 2026. See NOTICE and CHANGELOG.md.
 --[[
 MAD STUDIO
 
@@ -12,12 +15,41 @@ local PREFIX = "[PS_TEST]: "
 
 ----- Dependencies -----
 
-local ProfileStore
+-- The integration suite exercises private state and deliberately injects
+-- malformed records alongside the public API.
+type Record = {[string | number]: any}
+type MockStore = {[string]: {[string]: Record}}
+type Transform = (Record) -> Record?
+type TestProfile = {
+	Data: Record, LastSavedData: Record, RobloxMetaData: Record, KeyInfo: DataStoreKeyInfo,
+	global_updates: {Record}, is_mock: boolean, OnAfterSave: {Wait: (unknown) -> ()},
+	OnSessionEnd: {Connect: (unknown, () -> ()) -> ()},
+	EndSession: (TestProfile) -> (), SetAsync: (TestProfile) -> (), Reconcile: (TestProfile) -> (),
+	IsActive: (TestProfile) -> boolean, AddUserId: (TestProfile, number) -> (), RemoveUserId: (TestProfile, number) -> (),
+	MessageHandler: (TestProfile, (Record, () -> ()) -> ()) -> (),
+}
+type TestStore = {
+	Name: string,
+	StartSessionAsync: (TestStore, string) -> TestProfile?,
+	GetAsync: (TestStore, string) -> TestProfile?,
+	RemoveAsync: (TestStore, string) -> boolean,
+	MessageAsync: (TestStore, string, Record) -> boolean,
+	VersionQuery: (TestStore, string, Enum.SortDirection, number?, DateTime) -> {NextAsync: (unknown) -> TestProfile?},
+}
+type TestModule = {
+	New: (string, Record) -> TestStore & {Mock: TestStore},
+	Test: () -> {MockStore: MockStore, UserMockStore: MockStore, ActiveSessionCheck: Record, AutoSaveList: {TestProfile},
+		ActiveProfileLoadJobs: number, ActiveProfileSaveJobs: number, UpdateQueue: Record},
+	DataStoreState: string,
+	SetConstant: (string, number) -> (),
+	OnOverwrite: {Connect: (unknown, (string, string) -> ()) -> ()},
+}
+local ProfileStore: TestModule
 
 do
 	local yielded = true
 	task.spawn(function()
-		ProfileStore = require(game.ServerScriptService.ProfileStore)
+		ProfileStore = require(game.ServerScriptService.ProfileStore) :: TestModule
 		yielded = false
 	end)
 	if yielded == true then
@@ -30,12 +62,11 @@ ProfileStore.SetConstant("AUTO_SAVE_PERIOD", AUTO_SAVE_PERIOD) -- Faster auto-sa
 
 ----------
 
-local ServerScriptService = game:GetService("ServerScriptService")
 local HttpService = game:GetService("HttpService")
 local DataStoreService = game:GetService("DataStoreService")
 
-local function DeepCopyTable(t)
-	local copy = {}
+local function DeepCopyTable(t: Record): Record
+	local copy: Record = {}
 	for key, value in pairs(t) do
 		if type(value) == "table" then
 			copy[key] = DeepCopyTable(value)
@@ -46,7 +77,7 @@ local function DeepCopyTable(t)
 	return copy
 end
 
-local function KeyToString(key)
+local function KeyToString(key: unknown): string
 	if type(key) == "string" then
 		return "\"" .. key .. "\""
 	else
@@ -54,7 +85,7 @@ local function KeyToString(key)
 	end
 end
 
-local function TableToString(t: {})
+local function TableToString(t: Record): string
 	local output = "{"
 	local entries = 0
 	for key, value in pairs(t) do
@@ -91,7 +122,7 @@ local function TestPass(test_txt: string, is_pass: boolean)
 	end
 end
 
-local function MockUpdateAsync(mock_data_store: {}, store_name: string, profile_key: string, transform_fn: () -> ())
+local function MockUpdateAsync(mock_data_store: MockStore, store_name: string, profile_key: string, transform_fn: Transform): Record?
 	
 	local profile_store = mock_data_store[store_name]
 	
@@ -131,7 +162,7 @@ local function MockUpdateAsync(mock_data_store: {}, store_name: string, profile_
 	
 end
 
-local function UpdateAsync(store_name: string, profile_key: string, transform_fn: () -> (), is_mock: boolean?)
+local function UpdateAsync(store_name: string, profile_key: string, transform_fn: Transform, is_mock: boolean?)
 	if ProfileStore.DataStoreState ~= "Access" or is_mock == true then
 		return MockUpdateAsync(
 			if is_mock == true then ProfileStore.Test().UserMockStore else ProfileStore.Test().MockStore,
@@ -151,13 +182,10 @@ local function UniqueKey(identifier: any?)
 	return (if identifier ~= nil then tostring(identifier) .. "_" else "") .. guid
 end
 
-local Store1Live
-local Store1 = ProfileStore.New(UniqueKey("Store1"), {Counter = 0, Array = {}})
+local Store1Live = ProfileStore.New(UniqueKey("Store1"), {Counter = 0, Array = {}})
 
+local Store1: TestStore = if TEST_MOCK then Store1Live.Mock else Store1Live
 if TEST_MOCK == true then
-	
-	Store1Live = Store1
-	Store1 = Store1.Mock
 	
 	print(PREFIX .. `Testing ProfileStore in MOCK mode`)
 	
@@ -187,11 +215,11 @@ task.spawn(function()
 		
 		local key = "Versioning"
 
-		local profile = Store1:StartSessionAsync(key)
+		local profile = assert(Store1:StartSessionAsync(key))
 		profile.Data.Gold = 10
 		profile:EndSession()
 
-		local payload = Store1:GetAsync(key)
+		local payload = assert(Store1:GetAsync(key))
 		payload.Data.Gold += 10
 		payload:SetAsync()
 
@@ -226,7 +254,7 @@ task.spawn(function()
 		
 		local key = "PayloadTest"
 
-		local profile = Store1:StartSessionAsync(key)
+		local profile = assert(Store1:StartSessionAsync(key))
 		profile.Data = {
 			Coins = 68,
 		}
@@ -249,7 +277,7 @@ task.spawn(function()
 		-- several minutes of in-game progress when overwriting. You should use :StartSessionAsync()
 		-- even in manual editing if you want to protect live in-game progress.
 
-		local payload = Store1:GetAsync(key)
+		local payload = assert(Store1:GetAsync(key))
 		payload.Data.Coins += 1
 		payload:AddUserId(50)
 
@@ -308,7 +336,7 @@ task.spawn(function()
 
 		-- Load and check new data:
 
-		profile = Store1:GetAsync(key)
+		profile = assert(Store1:GetAsync(key))
 
 		local key_info = profile.KeyInfo
 		local metadata = key_info:GetMetadata()
@@ -336,7 +364,7 @@ task.spawn(function()
 		
 		local key = "KeyInfoTest"
 
-		local profile = Store1:StartSessionAsync(key)
+		local profile = assert(Store1:StartSessionAsync(key))
 		
 		profile.RobloxMetaData = {Color = {0.955, 0, 0}, Dedication = "Veteran"}
 		profile:AddUserId(2312310)
@@ -378,9 +406,9 @@ task.spawn(function()
 		local key = UniqueKey("Mock")
 		
 		local success_mock, error_message = pcall(function()
-			local profile_live = Store1:StartSessionAsync(key)
-			wait(1)
-			local profile_mock = Store1Live:StartSessionAsync(key)
+			local profile_live = assert(Store1:StartSessionAsync(key))
+			task.wait(1)
+			local profile_mock = assert(Store1Live:StartSessionAsync(key))
 			profile_live:EndSession()
 			profile_mock:EndSession()
 			Store1:RemoveAsync(key)
@@ -403,13 +431,13 @@ task.spawn(function()
 
 		local key = UniqueKey(2)
 
-		local profile = Store1:StartSessionAsync(key)
+		local profile = assert(Store1:StartSessionAsync(key))
 
 		local message_received_1 = false
 		local message_received_2 = false
 		local fell_through = false
 		
-		local processed_names = {}
+		local processed_names: {[string]: boolean} = {}
 
 		profile:MessageHandler(function(message, is_processed_callback)
 			
@@ -455,12 +483,12 @@ task.spawn(function()
 		
 		-- From this point on, checking a profile in any way immediately should result in active 2 messages
 		
-		local profile_get
+		local profile_get: TestProfile?
 		task.spawn(function()
 			profile_get = Store1:GetAsync(key)
 		end)
 		
-		profile = Store1:StartSessionAsync(key)
+		profile = assert(Store1:StartSessionAsync(key))
 		
 		repeat task.wait() until profile_get ~= nil
 		
@@ -471,7 +499,7 @@ task.spawn(function()
 			active_messages += 1
 		end)
 		
-		profile_get:MessageHandler(function()
+		assert(profile_get):MessageHandler(function()
 			active_messages_get += 1
 		end)
 		
@@ -479,7 +507,7 @@ task.spawn(function()
 		
 		-- Check message removal through payload:
 		
-		local payload = Store1:GetAsync(key)
+		local payload = assert(Store1:GetAsync(key))
 		
 		payload:MessageHandler(function(message, is_processed_callback)
 			is_processed_callback()
@@ -487,7 +515,7 @@ task.spawn(function()
 		
 		payload:SetAsync()
 		
-		profile = Store1:StartSessionAsync(key)
+		profile = assert(Store1:StartSessionAsync(key))
 		
 		local active_messages_after_clear = 0
 		
@@ -510,7 +538,7 @@ task.spawn(function()
 
 		local key = UniqueKey("LastSaved")
 
-		local profile = Store1:StartSessionAsync(key)
+		local profile = assert(Store1:StartSessionAsync(key))
 		profile.Data.LoadedFirstTime = true
 		profile.Data.PurchaseIds = {}
 		table.insert(profile.Data.PurchaseIds, "a")
@@ -519,10 +547,10 @@ task.spawn(function()
 
 		profile.OnAfterSave:Wait()
 		
+		local purchase_ids: {string}? = profile.LastSavedData.PurchaseIds
 		local is_pass = initial_check and profile.LastSavedData ~= profile.Data
 			and profile.LastSavedData.LoadedFirstTime == true
-			and profile.LastSavedData.PurchaseIds ~= nil
-			and profile.LastSavedData.PurchaseIds[1] == "a"
+			and purchase_ids ~= nil and purchase_ids[1] == "a"
 		
 		profile:EndSession()
 		Store1:RemoveAsync(key)
@@ -551,7 +579,7 @@ task.spawn(function()
 			return {"ThisAintRight"}
 		end, TEST_MOCK)
 
-		local profile = Store1:StartSessionAsync(key)
+		local profile = assert(Store1:StartSessionAsync(key))
 		profile:EndSession()
 		Store1:RemoveAsync(key)
 
@@ -566,12 +594,12 @@ task.spawn(function()
 		local key = UniqueKey(1)
 	
 		for i = 1, 2 do
-			local profile = Store1:StartSessionAsync(key)
+			local profile = assert(Store1:StartSessionAsync(key))
 			profile.Data.Counter = profile.Data.Counter and profile.Data.Counter + 1 or 1
 			profile:EndSession()
 		end
 		
-		local profile_get1 = Store1:GetAsync(key)
+		local profile_get1 = assert(Store1:GetAsync(key))
 		Store1:RemoveAsync(key)
 		local profile_get2 = Store1:GetAsync(key)
 		
@@ -585,19 +613,19 @@ task.spawn(function()
 		
 		local key = UniqueKey(2)
 	
-		local profile
+		local profile: TestProfile
 
 		local success = pcall(function() -- Should fail
-			profile = Store1:StartSessionAsync(key) -- This should succeed
-			profile = Store1:StartSessionAsync(key) -- This should error
+			profile = assert(Store1:StartSessionAsync(key)) -- This should succeed
+			Store1:StartSessionAsync(key) -- The method itself must raise on a duplicate start
 		end)
 		
 		profile:EndSession()
 
 		local success_2 = pcall(function()
-			profile = Store1:StartSessionAsync(key)
+			profile = assert(Store1:StartSessionAsync(key))
 			profile:EndSession()
-			profile = Store1:StartSessionAsync(key)
+			profile = assert(Store1:StartSessionAsync(key))
 		end)
 		
 		profile:EndSession()
@@ -613,7 +641,7 @@ task.spawn(function()
 		
 		local key = UniqueKey(3)
 		
-		local profiles = {}
+		local profiles: {TestProfile | number} = {}
 		
 		-- If :StartSessionAsync() is called several times quickly, only the last call should
 		-- receive the profile reference and others should return nil without throwing an error.
@@ -627,10 +655,12 @@ task.spawn(function()
 		end
 
 		while profiles[1] == nil or profiles[2] == nil or profiles[3] == nil do
-			wait()
+			task.wait()
 		end
 		
-		profiles[3]:EndSession()
+		local winner = profiles[3]
+		assert(type(winner) == "table")
+		winner:EndSession()
 		Store1:RemoveAsync(key)
 
 		TestPass(`Test #3`, profiles[1] == 0 and profiles[2] == 0 and type(profiles[3]) == "table")
@@ -645,7 +675,7 @@ task.spawn(function()
 		
 		local key = UniqueKey(4)
 		
-		local profile = Store1:StartSessionAsync(key)
+		local profile = assert(Store1:StartSessionAsync(key))
 		
 		UpdateAsync(Store1.Name, key, function() -- "Stealing" profile through injection
 			return {
@@ -684,7 +714,7 @@ task.spawn(function()
 		
 		local key = UniqueKey(5)
 		
-		local profile = Store1:StartSessionAsync(key)
+		local profile = assert(Store1:StartSessionAsync(key))
 		
 		UpdateAsync(Store1.Name, key, function(data) -- Injecting profile table with force load request
 			return {
@@ -721,7 +751,7 @@ task.spawn(function()
 		
 		local key = UniqueKey(6)
 		
-		local profile = Store1:StartSessionAsync(key)
+		local profile = assert(Store1:StartSessionAsync(key))
 		profile.Data = {Array = false}
 		profile:Reconcile()
 		

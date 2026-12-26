@@ -1,4 +1,5 @@
---!nocheck
+--!strict
+--!optimize 2
 -- lihfolk-ignore-file: datastore-no-pcall, datastore-setasync-player
 -- (the calls go to the fake cloud)
 -- A/B bench: upstream 1.0.3 (test/upstream.luau) vs the working copy, medians.
@@ -6,7 +7,6 @@
 -- compares against another baseline. The fake cloud's own copying is on both sides, so
 -- real differences are larger than shown for the DataStore cases.
 
-local fs = require("@lune/fs")
 local process = require("@lune/process")
 local H = require("../harness")
 local Cloud = require("../cloud")
@@ -22,7 +22,7 @@ local function bigData()
 end
 
 -- Runs fn in a thread and steps virtual time until it finishes.
-local function run(fn)
+local function run(fn: () -> ())
 	local done = false
 	H.task.spawn(function()
 		fn()
@@ -34,13 +34,13 @@ local function run(fn)
 	assert(#H.scheduler.errors == 0, H.scheduler.errors[1])
 end
 
-local function setup(n, data, mock)
+local function setup(n: number, data: (() -> typeof(bigData()))?, mock: boolean?)
 	return function(which)
 		H.reset()
 		local cloud = Cloud.new({ latency = 0 })
 		local server = Cloud.server(cloud, "job", { upstream = which.upstream })
 		local store = server.module.New("s", data and data() or {})
-		local state = { cloud = cloud, server = server, store = if mock then store.Mock else store, profiles = {} }
+		local state = { cloud = cloud, server = server, store = if mock then store.Mock else store, profiles = {}, profile = nil :: {[string]: any}? }
 		run(function()
 			for i = 1, n do
 				state.profiles[i] = state.store:StartSessionAsync(`k{i}`)
@@ -140,7 +140,7 @@ H.bench({ upstream = true }, {}, {
 					state.store:MessageAsync("k", { id = i })
 				end
 				state.profile = state.store:StartSessionAsync("k")
-				state.profile:MessageHandler(function(_, processed)
+				assert(state.profile):MessageHandler(function(_, processed)
 					processed()
 				end)
 			end)
