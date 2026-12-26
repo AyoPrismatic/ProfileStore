@@ -1,6 +1,14 @@
 # Changelog
 
-## 1.0.1 (unreleased)
+## 1.0.2
+
+- Enabled strict type checking and optimization level 2 in the module and test scripts.
+- Enabled native code generation for deep copying and reconciliation.
+- Reduced allocations in shared profile loads and message processing. A shared load now generates one session ID per request.
+- Simplified the shutdown snapshot and added a regression test for a failed load shared by three callers.
+- Kept the public API and saved data format unchanged.
+
+## 1.0.1
 
 - Reduced repeated type checks when copying profile data.
 - Added regression coverage for nested buffers and snapshot isolation.
